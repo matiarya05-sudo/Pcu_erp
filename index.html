@@ -849,7 +849,7 @@ pre.sql-box{direction:ltr;text-align:left;background:#0b0a10;border:1px solid va
           <button type="button" onclick="setSalesFilter('credit')" class="bb bbl" id="sf-credit" style="cursor:pointer;padding:5px 12px">📋 فروش قرضه / طلب</button>
         </div>
         <div class="tw"><table>
-          <thead><tr><th>#</th><th>تاریخ</th><th>ولایت</th><th>مشتری</th><th>مدل</th><th>درجن</th><th>مبلغ</th><th>وصول</th><th>باقی</th><th>سود</th><th>🖨️</th><th>✏️</th></tr></thead>
+          <thead><tr><th>#</th><th>تاریخ</th><th>ولایت</th><th>مشتری</th><th>مدل</th><th>درجن</th><th>مبلغ</th><th>وصول</th><th>باقی</th><th>سود خالص</th><th>🖨️</th><th>✏️</th></tr></thead>
           <tbody id="sales-tbody"><tr><td colspan="12" style="text-align:center;padding:20px;color:var(--t3)"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
         </table></div>
       </div>
@@ -1339,8 +1339,8 @@ notify pgrst, 'reload schema';</pre>
     <div id="page-emp" class="page">
       <div class="kg k3">
         <div class="kc bl"><div class="kl">همه کارمندان</div><div class="kv" id="emp-cnt">—</div></div>
-        <div class="kc gd"><div class="kl">جمع معاش این ماه</div><div class="kv" id="emp-wage">—</div></div>
-        <div class="kc rd"><div class="kl">باقی معاش (این ماه)</div><div class="kv" id="emp-rem">—</div></div>
+        <div class="kc gd"><div class="kl">جمع معاش + اجرت</div><div class="kv" id="emp-wage">—</div></div>
+        <div class="kc rd"><div class="kl">باقی معاش + اجرت</div><div class="kv" id="emp-rem">—</div></div>
       </div>
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
@@ -1359,8 +1359,8 @@ notify pgrst, 'reload schema';</pre>
           <button onclick="filterEmp('apprentice')" class="bb bbl" id="ef-apprentice" style="cursor:pointer;padding:4px 10px">👦 شاگردان بسته‌بندی</button>
         </div>
         <div class="tw"><table>
-          <thead><tr><th>#</th><th>نام</th><th>وظیفه</th><th>بخش</th><th>نوع معاش</th><th>معاش</th><th>پرداخت شده</th><th>باقی</th><th></th></tr></thead>
-          <tbody id="emp-tbody"><tr><td colspan="9" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
+          <thead><tr><th>#</th><th>نام</th><th>وظیفه</th><th>بخش</th><th>نوع معاش</th><th>معاش</th><th>اجرت</th><th>پرداخت شده</th><th>باقی</th><th></th></tr></thead>
+          <tbody id="emp-tbody"><tr><td colspan="10" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
         </table></div>
       </div>
       <div class="card" id="emp-pay-section" style="display:none">
@@ -1557,6 +1557,9 @@ notify pgrst, 'reload schema';</pre>
       <div class="card">
         <div class="ct">👷 حساب سرکاریگران</div>
         <div id="staff-tbl"></div>
+        <button class="btn bsec btn-full" style="margin-top:10px;font-size:11px" onclick="ensureSaleWageLedgers(true)">🔄 همگام‌سازی اجرت سرکاریگران همه فروش‌ها</button>
+        <div class="ib info" style="font-size:10px;margin-top:8px;line-height:1.7">برای فاکتورهای قدیمی که پیش از فعال‌شدن این قابلیت ثبت شده‌اند، ردیف اجرت جمشید/دفتر یک‌بار ساخته می‌شود (تکراری ساخته نمی‌شود).</div>
+        <div id="sale-wage-sync-msg" style="margin-top:6px"></div>
       </div>
       <!-- نرخ اجرت به تفکیک مدل -->
       <div class="card">
@@ -3779,9 +3782,14 @@ async function doLogin(){
         ?["dash","sales","orders","buy","prod","stock","cust","supp","cash","assets","report","settings"]
         :["dash","sales","orders","buy","prod","stock","cust","supp"]
     };
+    // ابتدا همه اطلاعات پایه (از جمله نرخ اجرت) بارگذاری شود و بعد اپ نمایش داده شود؛
+    // وگرنه کلیک سریع روی «گزارش» پیش از آماده‌شدن نرخ‌ها، COGS/سود را با نرخ پیش‌فرض نشان می‌دهد.
+    document.getElementById("loginLoading").style.display="flex";
+    try{ await initApp(); }
+    catch(e){ console.error("initApp:",e); }
+    document.getElementById("loginLoading").style.display="none";
     document.getElementById("loginPage").style.display="none";
     document.getElementById("app").style.display="block";
-    initApp();
   } else {
     showLoginErr("پسورد اشتباه است");
     document.getElementById("loginPass").value="";
@@ -4009,15 +4017,17 @@ async function renderDash(){
     // ── داشبورد کارمند — فقط اطلاعات کاری ──
     const [salesData,prodData]=await Promise.all([
       sbGet("sales","?select=total,dozen,product,date&order=id.desc&limit=5"),
-      sbGet("production","?select=worker,dozen,total_wage,paid_wage,date&order=id.desc&limit=5"),
+      sbGet("production","?select=worker,dozen,total_wage,paid_wage,date,voucher_no&order=id.desc&limit=20"),
     ]);
     setSyncOn();
     const todaySales=(salesData||[]).filter(s=>s.date===today());
     const todayDoz=todaySales.reduce((a,r)=>a+(+r.dozen||0),0);
     const todayAmt=todaySales.reduce((a,r)=>a+(+r.total||0),0);
     const invVal=Object.values(S.stockMap).reduce((a,m)=>a+(m.kg*m.avgCost),0);
-    const myProd=(prodData||[]).filter(p=>p.date===today()&&p.worker&&p.worker!=="دفتر");
+    const myProd=(prodData||[]).filter(p=>!isSaleWageRow(p)&&p.date===today()&&p.worker&&p.worker!=="دفتر");
     const myDoz=myProd.reduce((a,r)=>a+(+r.dozen||0),0);
+    // ردیف‌های اجرت فروش در «آخرین تولیدها» نمایش داده نمی‌شوند
+    const recentProd=(prodData||[]).filter(p=>!isSaleWageRow(p)).slice(0,5);
 
     document.getElementById("dash-alerts").innerHTML=
       `<div class="ib info">👷 خوش آمدی! امروز: ${today()}</div>`;
@@ -4041,7 +4051,7 @@ async function renderDash(){
     // آخرین تولیدها
     document.getElementById("pl-summary").innerHTML=`
       <div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:8px">آخرین تولیدها:</div>
-      ${(prodData||[]).length?prodData.map(p=>`
+      ${recentProd.length?recentProd.map(p=>`
         <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bd);font-size:11px">
           <span style="color:var(--gd);font-weight:600">${p.worker}</span>
           <span style="color:var(--tx)">${p.dozen} درجن | ${p.date}</span>
@@ -4051,8 +4061,8 @@ async function renderDash(){
 
   // ── داشبورد Admin — همه اطلاعات مالی ──
   const [salesData,prodData,cashData,suppRows,expRows,cashBalRows]=await Promise.all([
-    sbGet("sales","?select=total,remaining,cogs,dozen,product,province"),
-    sbGet("production","?select=product,dozen,mat_cogs,total_wage"),
+    sbGet("sales","?select=id,total,remaining,cogs,dozen,product,province,date"),
+    sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no,worker,date"),
     sbGet("cash_ledger","?select=category,amount_in,amount_out,currency"),
     sbGet("supplier_balances","?select=balance_usd"),
     sbGet("expenses","?select=amount"),
@@ -4062,23 +4072,14 @@ async function renderDash(){
   if(salesData===null && prodData===null && cashData===null){setSyncOff();return;}
   setSyncOn();
   const ts=(salesData||[]).reduce((a,r)=>a+(+r.total||0),0);
-  // هزینه تولید (COGS) مستقیماً از ستون cogs جدول فروش خوانده می‌شود
-  // برای فاکتورهای قدیمی که cogs ندارند، از بهای تمام‌شده واقعی تولید همان محصول استفاده می‌شود
-  const prodCogsMap={};
-  (prodData||[]).forEach(p=>{
-    const k=normalizeProductName(p.product||"");
-    if(!prodCogsMap[k]) prodCogsMap[k]={cogs:0,doz:0};
-    prodCogsMap[k].cogs+=+p.mat_cogs||0;
-    prodCogsMap[k].doz+=+p.dozen||0;
-  });
-  const tc=(salesData||[]).reduce((a,r)=>{
-    const cogs=+r.cogs||0;
-    if(cogs>0) return a+cogs;
-    const pc=prodCogsMap[normalizeProductName(r.product||"")];
-    return a+(pc&&pc.doz>0?(pc.cogs/pc.doz)*(+r.dozen||0):0);
-  },0);
+  // هزینه تولید (COGS): cogs ذخیره‌شده + برای فاکتورهای قدیمی، مواد تولید + اجرت جمشید/دفتر
+  const prodCostMap=buildProdCostMap(prodData);
+  const wageLedgerMap=buildSaleWageLedgerMap(prodData);
+  const tc=(salesData||[]).reduce((a,r)=>a+saleCogsInfo(r,prodCostMap,wageLedgerMap).cogs,0);
   const gp=ts-tc;
-  const tw=(prodData||[]).reduce((a,r)=>a+(+r.total_wage||0),0);
+  // اجرت تولید کارگران + اجرت فروش (جمشید/دفتر) — بدون دوباره‌شماری
+  const prodWageOnly=(prodData||[]).filter(r=>!isSaleWageRow(r)).reduce((a,r)=>a+(+r.total_wage||0),0);
+  const saleWagesTotal=(salesData||[]).reduce((a,r)=>a+(+saleWageInfo(r,wageLedgerMap).total||0),0);
   // ⚠️ COGS شامل اجرت/مواد/سرباری است (mat_cogs تولید) → اجرت دوباره کسر نمی‌شود
   const np=gp;
   // KPI «موجودی نقد» فقط افغانی است؛ ارزهای دیگر در کارت‌های صندوق نمایش داده می‌شوند
@@ -4125,7 +4126,8 @@ async function renderDash(){
 
   document.getElementById("pl-summary").innerHTML=[
     {l:"درآمد فروش",v:afn(ts),c:"var(--bl)"},{l:"(−) بهای تمام‌شده (COGS)",v:afn(tc),c:"var(--rd)"},
-    {l:"= سود ناخالص",v:afn(gp),c:"var(--gr)",b:true},{l:"اجرت تولید (داخل COGS)",v:afn(tw),c:"var(--tl)"},
+    {l:"= سود ناخالص",v:afn(gp),c:"var(--gr)",b:true},{l:"اجرت تولید کارگران (داخل COGS)",v:afn(prodWageOnly),c:"var(--tl)"},
+    {l:"↳ اجرت سرکاریگران فروش (جمشید + دفتر)",v:afn(saleWagesTotal),c:"var(--t2)"},
     {l:"= سود خالص",v:afn(np),c:"var(--g2)",b:true},
     {l:"مصارف شرکت (اطلاعاتی)",v:afn(expTotal),c:"var(--gd)"},
   ].map(r=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--bd);font-size:12px">
@@ -4333,6 +4335,7 @@ async function waEmpPayslip(id){
 
 // ── SALES ──
 let allSales=[];
+let _saleProdCostMap={}, _saleWageLedgerMap={};
 let _salesFilter="all";
 let _salesQuery="";
 function salesRemaining(s){
@@ -4377,7 +4380,14 @@ function renderSalesSummary(){
 }
 async function renderSales(){
   document.getElementById("sales-tbody").innerHTML='<tr><td colspan="12" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr>';
-  allSales=await sbGet("sales","?order=id.desc")||[];
+  const [rows,prodRows]=await Promise.all([
+    sbGet("sales","?order=id.desc"),
+    sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no")
+  ]);
+  allSales=rows||[];
+  // مواد و اجرت سرکاریگران هر فروش برای نمایش سود واقعی (فاکتورهای قدیمی cogs=0 دارند)
+  _saleProdCostMap=buildProdCostMap(prodRows);
+  _saleWageLedgerMap=buildSaleWageLedgerMap(prodRows);
   renderSalesSummary();
   renderSalesRows(currentSalesRows());
 }
@@ -4395,7 +4405,10 @@ function renderSalesRows(list){
   const cnt=document.getElementById("sales-count");
   if(cnt) cnt.textContent=list.length+" فاکتور";
   if(!list.length){tb.innerHTML='<tr><td colspan="12" style="text-align:center;color:var(--t3);padding:18px">فروشی در این فیلتر ثبت نشده</td></tr>';return;}
-  tb.innerHTML=list.map((s,i)=>`<tr>
+  tb.innerHTML=list.map((s,i)=>{
+    const pi=saleCogsInfo(s,_saleProdCostMap,_saleWageLedgerMap);
+    const w=pi.wages||{};
+    return `<tr>
     <td style="color:var(--t3)">${i+1}</td><td>${s.date}</td>
     <td><span class="bb bbl">${s.province}</span></td>
     <td style="font-weight:700">${s.cust_name}</td>
@@ -4404,7 +4417,7 @@ function renderSalesRows(list){
     <td class="tdr" style="font-weight:700">${afn(s.total)}</td>
     <td class="tdr" style="color:var(--gr)">${afn(s.paid)}</td>
     <td>${salesRemaining(s)>0?`<span class="bb br2">${afn(salesRemaining(s))}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
-    <td class="tdr" style="color:var(--gr)">${afn(s.gross_profit)}</td>
+    <td class="tdr" style="color:var(--gr)" title="COGS: ${afn(pi.cogs)} | اجرت جمشید: ${afn(w.jTotal||0)} | اجرت دفتر: ${afn(w.sTotal||0)}">${afn(pi.profit)}</td>
     <td style="display:flex;gap:3px">
       <button onclick="printInvoice(${s.id})" title="چاپ فاکتور" style="${_editBtnStyle('gd')}">🖨️</button>
       <button onclick="waSaleInvoice(${s.id})" title="ارسال فاکتور با واتساپ" style="${_editBtnStyle('gr')}">💬</button>
@@ -4413,7 +4426,8 @@ function renderSalesRows(list){
       <button onclick="openEditRecord('sales',${s.id})" style="${_editBtnStyle('bl')}" title="ویرایش">✏️</button>
       <button onclick="deleteRecord('sales',${s.id},'renderSales')" style="${_editBtnStyle('rd')}" title="حذف">🗑️</button>
     </td>
-  </tr>`).join("");
+  </tr>`;
+  }).join("");
 }
 
 // ══ COLLECT (وصول مطالبات) ══
@@ -4761,8 +4775,11 @@ async function renderBuy(){
 // ── PROD ──
 let allProd=[];
 async function renderProd(){
-  document.getElementById("prod-tbody").innerHTML='<tr><td colspan="9" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr>';
-  allProd=await sbGet("production","?order=id.desc")||[];
+  document.getElementById("prod-tbody").innerHTML='<tr><td colspan="11" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr>';
+  const prodRaw=await sbGet("production","?order=id.desc")||[];
+  // ردیف‌های اجرت فروش (SALEWAGE-…) در جدول تولید نمایش داده نمی‌شوند
+  // تا درجن تولید/موجودی دوباره‌شماری نشود؛ در حساب سرکاریگران و کارمندان دیده می‌شوند.
+  allProd=prodRaw.filter(r=>!isSaleWageRow(r));
   document.getElementById("prod-count").textContent=allProd.length+" رکورد";
 
   // ── KPI تولید ──
@@ -5202,8 +5219,8 @@ function printStatement(){
 async function renderReport(){
   document.getElementById("report-kpis").innerHTML='<div class="loading" style="grid-column:1/-1"><div class="spinner"></div></div>';
   const [sRows,pRows,cRows,suppRows,expRows,setRows,balRows,fgRows,faRows,prRows,ptRows,empRows,payRows]=await Promise.all([
-    sbGet("sales","?select=total,cogs,remaining"),
-    sbGet("production","?select=total_wage,dozen,mat_cogs"),
+    sbGet("sales","?select=id,total,cogs,remaining,product,dozen"),
+    sbGet("production","?select=product,total_wage,paid_wage,dozen,mat_cogs,wage_rate,voucher_no"),
     sbGet("cash_ledger","?select=category,amount_in,amount_out,currency"),
     sbGet("supplier_balances","?select=balance_usd,balance_afn"),
     sbGet("expenses","?select=amount"),
@@ -5217,11 +5234,15 @@ async function renderReport(){
     sbGet("employee_payments","?select=amount_afn,type"),
   ]);
   const ts=(sRows||[]).reduce((a,r)=>a+(+r.total||0),0);
-  const tc=(sRows||[]).reduce((a,r)=>a+(+r.cogs||0),0);
+  // COGS: cogs ذخیره‌شده؛ برای فاکتورهای قدیمی مواد تولید + اجرت جمشید/دفتر
+  const prodCostMap=buildProdCostMap(pRows);
+  const wageLedgerMap=buildSaleWageLedgerMap(pRows);
+  const tc=(sRows||[]).reduce((a,r)=>a+saleCogsInfo(r,prodCostMap,wageLedgerMap).cogs,0);
   const gp=ts-tc;
   // ⚠️ COGS (mat_cogs تولید → sales.cogs) از قبل شامل اجرت، مواد و سرباری است؛
   // بنابراین اجرت دوباره از سود کسر نمی‌شود (جلوگیری از دوباره‌شماری).
-  const tw=(pRows||[]).reduce((a,r)=>a+(+r.total_wage||0),0);
+  const prodWageOnly=(pRows||[]).filter(r=>!isSaleWageRow(r)).reduce((a,r)=>a+(+r.total_wage||0),0);
+  const saleWagesTotal=(sRows||[]).reduce((a,r)=>a+(+saleWageInfo(r,wageLedgerMap).total||0),0);
   const np=gp;
   const afnLedger=(cRows||[]).filter(r=>!r.currency||r.currency==="AFN");
   const inT=afnLedger.filter(r=>r.category==="in").reduce((a,r)=>a+(+r.amount_in||0),0);
@@ -5249,8 +5270,11 @@ async function renderReport(){
   },0);
   const faBookAfn=faBook*S.usdRate;
   const assetTotal=cash+usdCashAfn+(custOB+custNew)+invVal+fgVal+faBookAfn;
+  // معوقات کارمندان = معاش ثابت + اجرت تولید/فروش − پرداخت‌های ثبت‌شده
+  const wageDue=(pRows||[]).reduce((a,r)=>a+(+r.total_wage||0),0);
   const salaryDue=Math.max(0,
     (empRows||[]).filter(e=>e.is_active!==false).reduce((a,e)=>a+(+e.salary_amount||0),0)
+    +wageDue
     -(payRows||[]).filter(p=>p.type==="salary"||p.type==="advance").reduce((a,p)=>a+(+p.amount_afn||0),0));
   const liabAfn=suppAfn+salaryDue;
   const liabTotal=suppUSD*S.usdRate+liabAfn;
@@ -5274,7 +5298,8 @@ async function renderReport(){
     {l:"درآمد فروش",v:afn(ts),c:"var(--bl)"},
     {l:"(−) بهای تمام‌شده (اجرت + مواد + سرباری)",v:afn(tc),c:"var(--rd)"},
     {l:"= سود ناخالص",v:afn(gp),c:"var(--gr)",b:true},
-    {l:"اجرت تولید (داخل COGS — دوباره کسر نمی‌شود)",v:afn(tw),c:"var(--tl)"},
+    {l:"اجرت تولید کارگران (داخل COGS — دوباره کسر نمی‌شود)",v:afn(prodWageOnly),c:"var(--tl)"},
+    {l:"↳ اجرت سرکاریگران فروش (جمشید + دفتر)",v:afn(saleWagesTotal),c:"var(--t2)"},
     {l:"= سود خالص",v:afn(np),c:"var(--g2)",b:true},
     {l:"Gross Margin %",v:(ts>0?Math.round(gp/ts*100):0)+"%",c:"var(--gd)"},
     {l:"Net Margin %",v:(ts>0?Math.round(np/ts*100):0)+"%",c:"var(--gd)"},
@@ -5297,7 +5322,7 @@ async function renderReport(){
     `<div style="font-size:11px;font-weight:800;color:var(--rd);margin:10px 0 6px">بدهی‌ها</div>`+
     bsRow("بدهی تامین‌کنندگان ("+usd(suppUSD)+")",afn(suppUSD*S.usdRate))+
     bsRow("بدهی افغانی تامین‌کنندگان",afn(suppAfn))+
-    bsRow("معاش باقی‌مانده کارمندان",afn(salaryDue))+
+    bsRow("معاش و اجرت باقی‌مانده کارمندان",afn(salaryDue))+
     bsRow("جمع بدهی‌ها",afn(liabTotal),"var(--rd)",true)+
     `<div style="font-size:11px;font-weight:800;color:var(--gd);margin:10px 0 6px">حقوق صاحبان سهام</div>`+
     bsRow("سرمایه شریکان",afn(partnerCapital))+
@@ -5333,23 +5358,39 @@ async function renderSettings(){
   switchVocabTab('menu');
   // نرخ اجرت
   renderWageRatesTable();
-  const pRows=await sbGet("production","?select=worker,total_wage,paid_wage")||[];
+  const pRows=await sbGet("production","?select=worker,employee_id,total_wage,paid_wage")||[];
   const staff=await sbGet("employees","?select=*&order=id.asc")||[];
   const paysAll=await sbGet("employee_payments","?select=employee_id,employee_name,amount_afn,type")||[];
-  const wageByName={};
-  pRows.forEach(r=>{if(r.worker) wageByName[r.worker]=(wageByName[r.worker]||0)+(+r.total_wage||0);});
   const payById={},payByName={};
   paysAll.forEach(p=>{
     const v=p.type==="deduction"?-(+p.amount_afn||0):(+p.amount_afn||0);
     if(p.employee_id!=null) payById[p.employee_id]=(payById[p.employee_id]||0)+v;
     if(p.employee_name) payByName[p.employee_name]=(payByName[p.employee_name]||0)+v;
   });
-  const staffRows=staff.map(e=>{
+  let staffRows=staff.map(e=>{
     const name=e.name_fa||e.name||"—";
     const salary=+e.salary_amount||0;
-    const wage=wageByName[name]||0;
+    // اجرت با شناسه کارمند یا نام (جمشید ↔ جمشید ماشین‌کار) جمع می‌شود
+    const wage=workerWageForEmployee(e,pRows);
     const paid=(payById[e.id]!==undefined?payById[e.id]:(payByName[name]||0));
     return{id:e.id,name,dept:e.department||e.role||(e.type==="apprentice"?"شاگرد":"کارمند"),salary,wage,paid,rem:salary+wage-paid,active:e.is_active!==false};
+  });
+  // کارگرانی که در employees ثبت نشده‌اند (مثلاً «دفتر») ولی اجرت در حساب دارند
+  const virtualWage={};
+  pRows.forEach(r=>{
+    const w=+r.total_wage||0;
+    const nm=String(r.worker||"").trim();
+    if(!w||!nm) return;
+    const matched=staff.some(e=>
+      (r.employee_id!=null&&String(r.employee_id)===String(e.id))||employeeNameMatches(e,nm)
+    );
+    if(matched) return;
+    if(!virtualWage[nm]) virtualWage[nm]=0;
+    virtualWage[nm]+=w;
+  });
+  Object.entries(virtualWage).forEach(([nm,wage])=>{
+    const paid=payByName[nm]||0;
+    staffRows.push({id:null,name:nm,dept:"حساب اجرت سرکاریگر",salary:0,wage,paid,rem:wage-paid,active:true,virtual:true});
   });
   document.getElementById("staff-tbl").innerHTML=staffRows.length?`
     <table><thead><tr><th>نام</th><th>بخش</th><th>معاش ماهانه</th><th>اجرت تولید</th><th>پرداخت</th><th>باقی</th><th></th></tr></thead>
@@ -5360,7 +5401,7 @@ async function renderSettings(){
         <td class="tdr" style="color:var(--bl)">${afn(s.wage)}</td>
         <td class="tdr" style="color:var(--gr)">${afn(s.paid)}</td>
         <td>${s.rem>0?`<span class="bb br2">${afn(s.rem)}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
-        <td><button onclick="deleteEmployee(${s.id},'renderSettings')" title="حذف کارمند و پرداخت‌ها" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button></td>
+        <td>${s.virtual?'<span class="bb bpp" title="این نام در جدول کارمندان نیست؛ اجرت از فاکتورهای فروش ثبت شده">اجرت فروش</span>':`<button onclick="deleteEmployee(${s.id},'renderSettings')" title="حذف کارمند و پرداخت‌ها" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button>`}</td>
       </tr>`).join("")}</tbody></table>`:
     `<p style="font-size:12px;color:var(--t3);text-align:center;padding:10px">هنوز کارمندی ثبت نشده — از بخش کارمندان اضافه کن</p>`;
   // Rate log from settings
@@ -5465,6 +5506,268 @@ function getWageForProduct(prod){
   const found=Object.keys(WAGE_RATES).find(k=>normalizeProductName(k)===key);
   return found?WAGE_RATES[found]:{j:22,s:25};
 }
+
+// ══ اتصال فروش ↔ حساب سرکاریگران ══
+// برای هر فروش، اجرت جمشید (ماشین‌کاری) و دفتر (بسته‌بندی) از نرخ فی‌درجن همان مدل حساب می‌شود.
+// ردیف اجرت در جدول production با dozen=0 و mat_cogs=0 ذخیره می‌شود تا:
+//   • در «حساب سرکاریگران» (تنظیمات) و صفحه کارمندان، «جمع اجرت» و «باقی» کارگر فوراً بالا برود
+//   • در COGS و سود فروش همان فاکتور حساب شود
+//   • هیچ درجنی به تولید/موجودی گدام اضافه نکند
+const SALE_WAGE_PREFIX="SALEWAGE-";
+const SALE_WAGE_WORKERS={j:"جمشید",s:"دفتر"};
+const SALE_WAGE_COLS=["jamshid_rate","packing_rate","total_jamshid_wage","total_packing_wage"];
+let _saleWageColsCache=null;
+function isSaleWageRow(r){
+  return String(r?.voucher_no||"").startsWith(SALE_WAGE_PREFIX);
+}
+function saleWageVoucher(saleId,kind){ return SALE_WAGE_PREFIX+saleId+"-"+kind; }
+function parseSaleWageVoucher(v){
+  const m=String(v||"").match(/^SALEWAGE-(\d+)-([JP])$/);
+  return m?{saleId:+m[1],kind:m[2]}:null;
+}
+// نرخ جمشید/دفتر یک محصول (فی درجن) + اجرت کل برای تعداد درجن
+function saleWageForProduct(prod,dozen,override){
+  const w=override||getWageForProduct(prod)||{};
+  const jRate=+w.j||0, sRate=+w.s||0, doz=Math.max(0,parseInt(dozen,10)||0);
+  const jTotal=+(doz*jRate).toFixed(2), sTotal=+(doz*sRate).toFixed(2);
+  return {jRate,sRate,jTotal,sTotal,total:+(jTotal+sTotal).toFixed(2)};
+}
+// ستون‌های اجرت در جدول sales در دیتابیس فعلی وجود ندارند؛
+// این تابع یک‌بار چک می‌کند و اگر بعداً ستون‌ها اضافه شدند، همان‌ها هم پر می‌شوند.
+async function saleWageColumns(){
+  if(_saleWageColsCache!==null) return _saleWageColsCache;
+  try{
+    const r=await fetch(`${SB_URL}/rest/v1/sales?select=${SALE_WAGE_COLS.join(",")}&limit=1`,{headers:SB_HEADERS});
+    _saleWageColsCache=r.ok?SALE_WAGE_COLS.slice():[];
+  }catch(e){ _saleWageColsCache=[]; }
+  return _saleWageColsCache;
+}
+function buildSaleWagePayload(wages,cols){
+  const out={};
+  const allow=new Set(cols||[]);
+  if(allow.has("jamshid_rate")) out.jamshid_rate=+wages.jRate||0;
+  if(allow.has("packing_rate")) out.packing_rate=+wages.sRate||0;
+  if(allow.has("total_jamshid_wage")) out.total_jamshid_wage=+wages.jTotal||0;
+  if(allow.has("total_packing_wage")) out.total_packing_wage=+wages.sTotal||0;
+  return out;
+}
+// اجرت ذخیره‌شده روی خود فاکتور (اگر ستون‌ها موجود باشند)
+function saleStoredWage(s){
+  if(!s) return null;
+  const j=+(s.total_jamshid_wage||0), p=+(s.total_packing_wage||0);
+  if(!(j>0||p>0)) return null;
+  return {jTotal:j,sTotal:p,total:+(j+p).toFixed(2),jRate:+(s.jamshid_rate||0),sRate:+(s.packing_rate||0)};
+}
+// نقشه اجرت هر فروش از روی ردیف‌های اجرت production (voucher_no = SALEWAGE-<id>-J/P)
+function buildSaleWageLedgerMap(rows){
+  const map={};
+  (rows||[]).forEach(r=>{
+    const p=parseSaleWageVoucher(r.voucher_no);
+    if(!p) return;
+    const t=+r.total_wage||0;
+    if(!map[p.saleId]) map[p.saleId]={jTotal:0,sTotal:0,total:0,jRate:0,sRate:0};
+    const m=map[p.saleId];
+    if(p.kind==="J"){ m.jTotal+=t; m.jRate=+r.wage_rate||m.jRate; }
+    else { m.sTotal+=t; m.sRate=+r.wage_rate||m.sRate; }
+    m.total=+(m.jTotal+m.sTotal).toFixed(2);
+  });
+  return map;
+}
+function saleWageInfo(s,ledgerMap){
+  const stored=saleStoredWage(s);
+  if(stored) return stored;
+  if(ledgerMap&&ledgerMap[s?.id]) return ledgerMap[s.id];
+  return saleWageForProduct(s?.product,s?.dozen);
+}
+// کارگر متناظر را در employees پیدا می‌کند: «جمشید/ماشین» و «دفتر/بسته‌بندی»
+async function findWageWorkers(){
+  const list=await sbGetQuiet("employees","?select=id,name_fa,name,type")||[];
+  const find=kws=>list.find(e=>{
+    const n=String(e.name_fa||e.name||"");
+    return kws.some(k=>n.includes(k));
+  })||null;
+  return {jamshid:find(["جمشید","ماشین"]),packing:find(["دفتر","بسته"]),all:list};
+}
+// ستون‌های اختیاری sales که به body اضافه می‌شوند (اگر وجود داشته باشند)
+async function saleWageBody(wages){
+  const cols=await saleWageColumns();
+  return cols.length?buildSaleWagePayload(wages,cols):{};
+}
+// نرخ اجرت ثبت‌شده همین فاکتور (از ردیف‌های ledger) — برای ویرایش بدون تغییر اجرت تاریخی
+async function saleWageRatesForLedger(saleId,prod){
+  const base=getWageForProduct(prod)||{};
+  const rates={j:+base.j||0,s:+base.s||0};
+  if(!saleId) return rates;
+  const likeVal=encodeURIComponent(SALE_WAGE_PREFIX+saleId+"-*");
+  const rows=await sbGetQuiet("production",`?select=id,voucher_no,wage_rate&voucher_no=like.${likeVal}`)||[];
+  rows.forEach(r=>{
+    const p=parseSaleWageVoucher(r.voucher_no);
+    if(!p||!(+r.wage_rate>0)) return;
+    if(p.kind==="J") rates.j=+r.wage_rate;
+    else rates.s=+r.wage_rate;
+  });
+  return rates;
+}
+// ثبت/به‌روزرسانی ردیف‌های اجرت فروش در production — idempotent (ویرایش تکراری نمی‌سازد)
+async function syncSaleWageLedger(saleId,sale){
+  if(!saleId) return false;
+  const doz=Math.max(0,parseInt(sale?.dozen,10)||0);
+  const prod=normalizeProductName(sale?.product||"");
+  const date=sale?.date||today();
+  const likeVal=encodeURIComponent(SALE_WAGE_PREFIX+saleId+"-*");
+  const existing=await sbGetQuiet("production",`?select=id,voucher_no,wage_rate,paid_wage,total_wage&voucher_no=like.${likeVal}`)||[];
+  const old={};
+  existing.forEach(r=>{ const p=parseSaleWageVoucher(r.voucher_no); if(p) old[p.kind]=r; });
+  // نرخ زمان ثبت فاکتور حفظ می‌شود تا ویرایش، اجرت تاریخی را با نرخ جدید عوض نکند
+  const base=getWageForProduct(prod)||{};
+  const rates={
+    j:(old.J&&+old.J.wage_rate>0)?+old.J.wage_rate:(+base.j||0),
+    s:(old.P&&+old.P.wage_rate>0)?+old.P.wage_rate:(+base.s||0)
+  };
+  const wages=saleWageForProduct(prod,doz,rates);
+  const workers=await findWageWorkers();
+  const items=[
+    {kind:"J",worker:SALE_WAGE_WORKERS.j,rate:wages.jRate,total:wages.jTotal,emp:workers.jamshid},
+    {kind:"P",worker:SALE_WAGE_WORKERS.s,rate:wages.sRate,total:wages.sTotal,emp:workers.packing}
+  ];
+  let ok=true;
+  for(const it of items){
+    const oldRow=old[it.kind];
+    if(!(it.total>0)){
+      if(oldRow){ const d=await sbDelete("production","?id=eq."+encodeURIComponent(oldRow.id)); if(d===null) ok=false; }
+      continue;
+    }
+    const paid=Math.max(0,+(oldRow?.paid_wage||0));
+    const body={
+      date,
+      production_date:date,
+      worker:it.worker,
+      employee_id:it.emp?.id??null,
+      product:prod,
+      product_id:null,
+      dozen:0,
+      quantity_dozen:0,
+      wage_rate:it.rate,
+      total_wage:it.total,
+      paid_wage:Math.min(paid,it.total),
+      remaining_wage:+Math.max(0,it.total-Math.min(paid,it.total)).toFixed(2),
+      mat_cogs:0,
+      status:"pending",
+      voucher_no:saleWageVoucher(saleId,it.kind)
+    };
+    const r=oldRow
+      ? await sbPatch("production",body,"?id=eq."+encodeURIComponent(oldRow.id))
+      : await sbPost("production",body);
+    if(r===null){ ok=false; console.warn("sale wage ledger:",it.kind,sbErrorText()); }
+  }
+  return ok;
+}
+// برای فاکتورهای قدیمی (قبل از فعال‌شدن اجرت خودکار) ردیف اجرت را یک‌بار می‌سازد.
+// idempotent: اگر هر دو ردیف J/P موجود باشند، دست نمی‌زند؛ پس با هر بار ورود ضرری ندارد.
+let _saleWageBackfillPromise=null;
+async function ensureSaleWageLedgers(showMsg=false){
+  if(currentUser?.role!=="admin") return {created:0,removed:0,skipped:0};
+  if(_saleWageBackfillPromise) return _saleWageBackfillPromise;
+  const msg=document.getElementById("sale-wage-sync-msg");
+  if(showMsg&&msg) msg.innerHTML='<div class="ib info">در حال بررسی فاکتورها...</div>';
+  const task=(async()=>{
+    try{
+      const [sales,ledgerRows]=await Promise.all([
+        sbGet("sales","?select=id,date,product,dozen&order=id.asc"),
+        sbGet("production","?select=voucher_no&voucher_no=like.SALEWAGE-%")
+      ]);
+      const have={};
+      (ledgerRows||[]).forEach(r=>{
+        const p=parseSaleWageVoucher(r.voucher_no);
+        if(p) have[p.saleId]=(have[p.saleId]||0)+1;
+      });
+      let created=0, removed=0, failed=0, skipped=0;
+      for(const s of (sales||[])){
+        const doz=+s.dozen||0;
+        if(doz<=0){
+          if(have[s.id]){ (await deleteSaleWageLedger(s.id))?removed++:failed++; }
+          continue;
+        }
+        if((have[s.id]||0)>=2){ skipped++; continue; }
+        const ok=await syncSaleWageLedger(s.id,{date:s.date,product:s.product,dozen:doz});
+        if(ok) created++; else failed++;
+      }
+      if(showMsg&&msg) msg.innerHTML=`<div class="ib ${failed?"warn":"ok"}">${failed?"⚠️ برخی فاکتورها همگام نشدند":"✅ اجرت سرکاریگران همگام شد"} — ساخته/به‌روز: ${created} | پاک‌شده: ${removed} | از قبل کامل: ${skipped}${failed?" | خطا: "+failed:""}</div>`;
+      return {created,removed,skipped,failed};
+    }catch(e){
+      console.warn("ensureSaleWageLedgers:",e);
+      if(showMsg&&msg) msg.innerHTML='<div class="ib err">همگام‌سازی اجرت انجام نشد: '+escHTML(e.message||String(e))+'</div>';
+      return {created:0,removed:0,skipped:0,failed:1,error:e.message||String(e)};
+    }
+  })();
+  _saleWageBackfillPromise=task;
+  try{ return await task; }
+  finally{ _saleWageBackfillPromise=null; }
+}
+// حذف ردیف‌های اجرت یک فروش (هنگام حذف فاکتور یا صفر شدن تعداد)
+async function deleteSaleWageLedger(saleId){
+  if(!saleId) return true;
+  const likeVal=encodeURIComponent(SALE_WAGE_PREFIX+saleId+"-*");
+  const rows=await sbGetQuiet("production",`?select=id&voucher_no=like.${likeVal}`)||[];
+  let ok=true;
+  for(const r of rows){
+    if(r?.id==null) continue;
+    if((await sbDelete("production","?id=eq."+encodeURIComponent(r.id)))===null) ok=false;
+  }
+  return ok;
+}
+// نام کارمند با نام کارگر تولید جور می‌شود: «جمشید» ↔ «جمشید ماشین‌کار»
+function employeeNameMatches(emp,name){
+  const n=String(emp?.name_fa||emp?.name||"").trim();
+  const w=String(name||"").trim();
+  if(!n||!w) return false;
+  return n===w||n.includes(w)||w.includes(n);
+}
+// جمع اجرت یک کارمند از ردیف‌های production (هم شناسه و هم نام)
+function workerWageForEmployee(emp,rows){
+  return (rows||[]).reduce((a,r)=>{
+    const w=+r.total_wage||0;
+    if(!w) return a;
+    // اگر ردیف به کارمند مشخصی وصل است، فقط همان شناسه معیار است؛
+    // در غیر این صورت نام کارگر با نام کارمند مقایسه می‌شود.
+    if(emp?.id!=null&&r.employee_id!=null){
+      return String(r.employee_id)===String(emp.id)?a+w:a;
+    }
+    if(employeeNameMatches(emp,r.worker)) return a+w;
+    return a;
+  },0);
+}
+// نقشه بهای مواد هر محصول از production (بدون ردیف‌های اجرت فروش)
+function buildProdCostMap(rows){
+  const map={};
+  (rows||[]).forEach(p=>{
+    if(isSaleWageRow(p)) return;
+    const k=normalizeProductName(p.product||"");
+    if(!k) return;
+    if(!map[k]) map[k]={cogs:0,wage:0,doz:0};
+    map[k].cogs+=+p.mat_cogs||0;
+    map[k].wage+=+p.total_wage||0;
+    map[k].doz+=+p.dozen||0;
+  });
+  return map;
+}
+// COGS و سود یک فروش — cogs ذخیره‌شده اولویت دارد؛ وگرنه مواد تولید + اجرت سرکاریگران
+function saleCogsInfo(s,prodCostMap,ledgerMap){
+  const doz=+s?.dozen||0;
+  const wages=saleWageInfo(s,ledgerMap);
+  const stored=+s?.cogs||0;
+  const total=+s?.total||0;
+  if(stored>0) return {cogs:stored,profit:+(total-stored).toFixed(2),wages};
+  const pc=prodCostMap&&prodCostMap[normalizeProductName(s?.product||"")];
+  let basePerDoz=0;
+  if(pc&&pc.doz>0) basePerDoz=Math.max(0,(pc.cogs-pc.wage)/pc.doz);
+  else basePerDoz=+calcCOGS(s?.product,1)||0;
+  const cogs=+((basePerDoz*doz)+(+wages.total||0)).toFixed(2);
+  return {cogs,profit:+(total-cogs).toFixed(2),wages};
+}
+
+
+
 
 function initManageProductsModal(){
   renderMpList();
@@ -6009,6 +6312,8 @@ function calcSaleWage(){
   const _custIdInt = (typeof _custIdRaw === "number") ? _custIdRaw : (parseInt(_custIdRaw) > 0 ? parseInt(_custIdRaw) : null);
 
   const savedRows=[];
+  // ستون‌های اجرت روی sales (اگر در دیتابیس موجود باشند) یک‌بار چک می‌شوند
+  const saleWageCols=await saleWageColumns();
   
   for(let i=0;i<validItems.length;i++){
     const it=validItems[i];
@@ -6022,10 +6327,13 @@ function calcSaleWage(){
       
     const itemRem = Math.max(0, tot - itemPaid);
     
-    // محاسبه هزینه تولید واقعی (COGS) از مجموع mat_cogs تولیدات همان محصول و سود
-    const cogsPerDozen = await getRealCogsPerDozen(it.prod);
-    const cg = cogsPerDozen * it.doz;
-    const gp = tot - cg;
+    // محاسبه هزینه تولید واقعی (COGS) از مواد تولید + اجرت جمشید/دفتر همان فروش
+    const wages=saleWageForProduct(it.prod,it.doz);
+    const prodCostMap=buildProdCostMap(await sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no")||[]);
+    const pc=prodCostMap[normalizeProductName(it.prod)];
+    const cogsPerDozen=pc&&pc.doz>0?Math.max(0,(pc.cogs-pc.wage)/pc.doz):(+calcCOGS(it.prod,1)||0);
+    const cg=+((cogsPerDozen*it.doz)+wages.total).toFixed(2);
+    const gp=+(tot-cg).toFixed(2);
 
     // ⚠️ ارسال دقیقاً با نام ستون‌های دیتابیس شما
     const res = await sbPost("sales", {
@@ -6041,11 +6349,14 @@ function calcSaleWage(){
       remaining: itemRem,
       cogs: cg,
       profit: gp,
-      gross_profit: gp
+      gross_profit: gp,
+      ...buildSaleWagePayload(wages,saleWageCols)
     });
 
     if(res && res.length > 0) {
       savedRows.push({...res[0], _paid: itemPaid});
+      // اجرت جمشید/دفتر در حساب سرکاریگران ثبت/به‌روز می‌شود (بدون افزودن درجن به تولید)
+      await syncSaleWageLedger(res[0].id,{date:saleDate,product:it.prod,dozen:it.doz});
       // کسر از گدام جنس تولیدشده — دقیقاً با همان نام نرمال‌شده‌ای که هنگام تولید/ثبت فروش ذخیره شد
       await deductFinishedGoods(normalizeProductName(it.prod),it.doz);
     } else {
@@ -6117,7 +6428,12 @@ function calcSaleWage(){
     // دکمه ثبت تا بسته‌شدن مودال غیرفعال می‌ماند تا فاکتور دوباره ثبت نشود
     document.getElementById("sale-btn").textContent="ثبت شد ✓";
     showSaved();
-    setTimeout(()=>renderSales(),800);
+    setTimeout(async()=>{
+      await renderSales();
+      // «حساب سرکاریگران» و صفحه کارمندان هم فوراً اجرت جدید را نشان دهند
+      if(currentPage()==="settings"){ try{ await renderSettings(); }catch(e){} }
+      if(currentPage()==="emp"){ try{ await renderEmp(); }catch(e){} }
+    },800);
     // اگر دکمه واتساپ هست، مودال باز می‌ماند تا کاربر فاکتور را بفرستد
     if(!waUrl) setTimeout(()=>closeModal("modalSale"),1500);
   }
@@ -8074,12 +8390,16 @@ async function saveEditEmp(){
 }
 
 async function renderEmp(){
-  document.getElementById("emp-tbody").innerHTML='<tr><td colspan="9" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr>';
+  document.getElementById("emp-tbody").innerHTML='<tr><td colspan="10" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr>';
   const rows=await sbGet("employees","?order=id.asc")||[];
   _empList=rows;
   _allEmps=rows;
   document.getElementById("emp-cnt").textContent=rows.filter(r=>r.is_active!==false).length;
-  const pays=await sbGet("employee_payments")||[];
+  const [pays,wageRowsRaw]=await Promise.all([
+    sbGet("employee_payments"),
+    sbGet("production","?select=worker,employee_id,total_wage,voucher_no")
+  ]);
+  const wageRows=wageRowsRaw||[];
   // فقط پرداخت‌های همین ماه شمسی در «باقی معاش» حساب می‌شوند
   const _curMonth=today().slice(0,7);
   const payMap={};
@@ -8088,7 +8408,8 @@ async function renderEmp(){
     if(p.type==="deduction") payMap[p.employee_id].paid-=+p.amount_afn||0;
     else payMap[p.employee_id].paid+=+p.amount_afn||0;
   });
-  const totalWage=rows.reduce((a,r)=>a+(+r.salary_amount||0),0);
+  const totalWage=rows.reduce((a,r)=>a+(+r.salary_amount||0),0)
+    +wageRows.reduce((a,r)=>a+(+r.total_wage||0),0);
   const totalPaid=Object.values(payMap).reduce((a,r)=>a+(r.paid||0),0);
   document.getElementById("emp-wage").textContent=afn(totalWage);
   document.getElementById("emp-rem").textContent=afn(Math.max(0,totalWage-totalPaid));
@@ -8117,27 +8438,49 @@ async function renderEmp(){
 
   let list=rows;
   if(_empFilter!=="all") list=list.filter(r=>r.type===_empFilter);
+  // کارگرانی که در employees نیستند ولی در حساب اجرت (production) اجرت دارند — مثل «دفتر»
+  const virtualWage={};
+  wageRows.forEach(r=>{
+    const w=+r.total_wage||0;
+    const nm=String(r.worker||"").trim();
+    if(!w||!nm) return;
+    const matched=rows.some(e=>
+      (r.employee_id!=null&&String(r.employee_id)===String(e.id))||employeeNameMatches(e,nm)
+    );
+    if(matched) return;
+    virtualWage[nm]=(virtualWage[nm]||0)+w;
+  });
+  if(_empFilter==="all"||_empFilter==="worker"){
+    list=list.concat(Object.entries(virtualWage).map(([nm,wage])=>({
+      _virtual:true,id:null,name_fa:nm,type:"worker",department:"حساب اجرت سرکاریگر",
+      salary_type:"per_dozen",salary_amount:0,_wage:wage
+    })));
+  }
   document.getElementById("emp-tbody").innerHTML=list.length?list.map((e,i)=>{
     const pd=payMap[e.id]?.paid||0;
-    const rem=Math.max(0,(+e.salary_amount||0)-pd);
-    return`<tr>
+    const wage=e._virtual?(+e._wage||0):workerWageForEmployee(e,wageRows);
+    const rem=Math.max(0,(+e.salary_amount||0)+wage-pd);
+    return`<tr${e._virtual?' style="background:rgba(212,168,67,.05)"':""}>
       <td style="color:var(--t3)">${i+1}</td>
       <td style="font-weight:700">${e.name_fa||e.name||"—"}</td>
       <td><span class="bb bbl">${EMP_ROLE_LABEL[e.type]||e.type}</span></td>
       <td style="color:var(--t2)">${e.department||"—"}</td>
       <td style="color:var(--t2)">${EMP_STYPE_LABEL[e.salary_type]||e.salary_type}</td>
       <td class="tdr" style="color:var(--gd);font-weight:700">${afn(e.salary_amount||0)}</td>
+      <td class="tdr" style="color:var(--bl)">${afn(wage)}</td>
       <td class="tdr" style="color:var(--gr)">${afn(pd)}</td>
       <td class="tdr">${rem>0?`<span class="bb br2">${afn(rem)}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
       <td style="display:flex;gap:4px">
-        <button onclick="openEmpPay(${e.id},'${e.name_fa||e.name||""}')" style="background:var(--gr2);border:1px solid rgba(34,197,94,.3);color:var(--gr);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit">💵</button>
+        ${e._virtual
+          ? '<span class="bb bpp" style="font-size:9px" title="این نام در جدول کارمندان ثبت نیست؛ اجرت از فاکتورهای فروش آمده">اجرت فروش</span>'
+          : `<button onclick="openEmpPay(${e.id},'${e.name_fa||e.name||""}')" style="background:var(--gr2);border:1px solid rgba(34,197,94,.3);color:var(--gr);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit">💵</button>
         <button onclick="showEmpPays(${e.id},'${e.name_fa||e.name||""}')" style="background:var(--bl2);border:1px solid rgba(59,158,255,.3);color:var(--bl);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit">📋</button>
         <button onclick="waEmpPayslip('${e.id}')" title="ارسال فیش معاش با واتساپ" style="background:rgba(37,211,102,.15);border:1px solid rgba(37,211,102,.3);color:#25d366;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit">💬</button>
         <button onclick="openEditEmp(${e.id})" style="background:var(--g3);border:1px solid rgba(212,168,67,.3);color:var(--gd);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit">✏️</button>
-        <button onclick="deleteEmployee(${e.id})" style="background:var(--r2);border:1px solid rgba(239,68,68,.3);color:var(--rd);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button>
+        <button onclick="deleteEmployee(${e.id})" style="background:var(--r2);border:1px solid rgba(239,68,68,.3);color:var(--rd);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button>`}
       </td>
     </tr>`;
-  }).join(""):'<tr><td colspan="9" style="text-align:center;padding:20px;color:var(--t3)">هنوز کارمندی ثبت نشده — از دکمه + اضافه کن</td></tr>';
+  }).join(""):'<tr><td colspan="10" style="text-align:center;padding:20px;color:var(--t3)">هنوز کارمندی ثبت نشده — از دکمه + اضافه کن</td></tr>';
 }
 
 function filterEmp(type){
@@ -8508,6 +8851,9 @@ async function initApp(){
   await refreshStockMap();
   await loadProductsFromDb();
   await loadWageRates();
+  // فاکتورهای قدیمی هم ردیف اجرت جمشید/دفتر داشته باشند تا «حساب سرکاریگران»،
+  // «کارمندان»، COGS و گزارش‌ها یک عدد نشان دهند.
+  await ensureSaleWageLedgers();
   populateDropdowns();
   setSyncOn();
   await loadVocab();
@@ -8790,16 +9136,23 @@ async function runReport(type){
   else if(type==="sales_by_product"){
     _lastRptTitle="فروش به تفکیک مدل";
     const R=_rptRange();
-    let rows=await sbGet("sales","?select=product,total,dozen,cogs,gross_profit,date")||[];
+    const [rowsRaw,prodRows]=await Promise.all([
+      sbGet("sales","?select=id,product,total,dozen,cogs,date"),
+      sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no")
+    ]);
+    let rows=rowsRaw||[];
+    const prodCostMap=buildProdCostMap(prodRows);
+    const wageLedgerMap=buildSaleWageLedgerMap(prodRows);
     if(R.has) rows=rows.filter(r=>_rptInRange(r.date,R));
     if(!rows.length){_lastRptData=[];_rptEmpty(out,"👟 فروش به تفکیک مدل ("+_rptRangeLabel(R)+")");return;}
     const pm={};
     rows.forEach(r=>{
       if(!pm[r.product]) pm[r.product]={prod:r.product,total:0,doz:0,cogs:0,gp:0};
+      const pi=saleCogsInfo(r,prodCostMap,wageLedgerMap);
       pm[r.product].total+=+r.total||0;
       pm[r.product].doz+=+r.dozen||0;
-      pm[r.product].cogs+=+r.cogs||0;
-      pm[r.product].gp+=+r.gross_profit||0;
+      pm[r.product].cogs+=pi.cogs;
+      pm[r.product].gp+=pi.profit;
     });
     const arr=Object.values(pm);
     _lastRptData=arr;
@@ -8808,7 +9161,7 @@ async function runReport(type){
       <button class="btn bsec" onclick="printReport()" style="font-size:11px">🖨️ چاپ</button>
     </div>
     <div class="tw"><table>
-      <thead><tr><th>مدل</th><th>درجن فروش</th><th>کل فروش</th><th>هزینه تولید</th><th>سود ناخالص</th><th>حاشیه سود</th></tr></thead>
+      <thead><tr><th>مدل</th><th>درجن فروش</th><th>کل فروش</th><th>هزینه تولید</th><th>سود خالص</th><th>حاشیه سود</th></tr></thead>
       <tbody>${arr.map(r=>`<tr>
         <td><span class="bb bpp">${r.prod}</span></td>
         <td style="color:var(--gd);font-weight:700">${r.doz}</td>
@@ -8847,7 +9200,13 @@ async function runReport(type){
   else if(type==="monthly_sales"){
     _lastRptTitle="گزارش ماهانه فروش";
     const R=_rptRange();
-    let rows=await sbGet("sales","?select=date,total,dozen,gross_profit")||[];
+    const [rowsRaw,prodRows]=await Promise.all([
+      sbGet("sales","?select=id,date,total,dozen,cogs,product"),
+      sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no")
+    ]);
+    let rows=rowsRaw||[];
+    const prodCostMap=buildProdCostMap(prodRows);
+    const wageLedgerMap=buildSaleWageLedgerMap(prodRows);
     if(R.has) rows=rows.filter(r=>_rptInRange(r.date,R));
     if(!rows.length){_lastRptData=[];_rptEmpty(out,"📅 گزارش ماهانه فروش ("+_rptRangeLabel(R)+")");return;}
     const mm={};
@@ -8855,7 +9214,8 @@ async function runReport(type){
       const m=(r.date||"").slice(0,7);
       if(!m)return;
       if(!mm[m]) mm[m]={month:m,total:0,doz:0,gp:0,cnt:0};
-      mm[m].total+=+r.total||0;mm[m].doz+=+r.dozen||0;mm[m].gp+=+r.gross_profit||0;mm[m].cnt++;
+      const pi=saleCogsInfo(r,prodCostMap,wageLedgerMap);
+      mm[m].total+=+r.total||0;mm[m].doz+=+r.dozen||0;mm[m].gp+=pi.profit;mm[m].cnt++;
     });
     const arr=Object.values(mm).sort((a,b)=>a.month>b.month?-1:1);
     _lastRptData=arr;
@@ -8867,7 +9227,7 @@ async function runReport(type){
       </div>
     </div>
     <div class="tw"><table>
-      <thead><tr><th>ماه</th><th>تعداد فاکتور</th><th>درجن</th><th>کل فروش</th><th>سود ناخالص</th></tr></thead>
+      <thead><tr><th>ماه</th><th>تعداد فاکتور</th><th>درجن</th><th>کل فروش</th><th>سود خالص</th></tr></thead>
       <tbody>${arr.map(r=>`<tr>
         <td style="font-weight:700;color:var(--gd)">${r.month}</td>
         <td style="color:var(--bl)">${r.cnt}</td>
@@ -8905,15 +9265,27 @@ async function runReport(type){
   else if(type==="profit_margin"){
     _lastRptTitle="حاشیه سود هر مدل";
     const R=_rptRange();
-    let rows=await sbGet("sales","?select=product,total,cogs,gross_profit,dozen,date")||[];
+    const [rowsRaw,prodRows]=await Promise.all([
+      sbGet("sales","?select=id,product,total,cogs,dozen,date"),
+      sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no")
+    ]);
+    let rows=rowsRaw||[];
+    const prodCostMap=buildProdCostMap(prodRows);
+    const wageLedgerMap=buildSaleWageLedgerMap(prodRows);
     if(R.has) rows=rows.filter(r=>_rptInRange(r.date,R));
-    const pm={استاندارد:{prod:"PCU استاندارد",total:0,cogs:0,gp:0,doz:0},ویژه:{prod:"PCU ویژه",total:0,cogs:0,gp:0,doz:0},کودکانه:{prod:"PCU کودکانه",total:0,cogs:0,gp:0,doz:0}};
-    rows.forEach(r=>{if(pm[r.product]){pm[r.product].total+=+r.total||0;pm[r.product].cogs+=+r.cogs||0;pm[r.product].gp+=+r.gross_profit||0;pm[r.product].doz+=+r.dozen||0;}});
-    _lastRptData=Object.values(pm);
+    if(!rows.length){_lastRptData=[];_rptEmpty(out,"💰 حاشیه سود هر مدل ("+_rptRangeLabel(R)+")");return;}
+    const pm={};
+    rows.forEach(r=>{
+      const p=r.product||"نامشخص";
+      if(!pm[p]) pm[p]={prod:p,total:0,cogs:0,gp:0,doz:0};
+      const pi=saleCogsInfo(r,prodCostMap,wageLedgerMap);
+      pm[p].total+=+r.total||0;pm[p].cogs+=pi.cogs;pm[p].gp+=pi.profit;pm[p].doz+=+r.dozen||0;
+    });
+    _lastRptData=Object.values(pm).sort((a,b)=>b.total-a.total);
     out.innerHTML=`<div class="ct" style="margin-bottom:10px">💰 حاشیه سود هر مدل</div>
     <div class="tw"><table>
       <thead><tr><th>مدل</th><th>درجن فروش</th><th>فروش فی درجن (Avg)</th><th>هزینه تولید فی درجن</th><th>سود فی درجن</th><th>حاشیه سود</th></tr></thead>
-      <tbody>${Object.values(pm).map(r=>{
+      <tbody>${_lastRptData.map(r=>{
         const fpd=r.doz>0?r.total/r.doz:0;
         const cpd=r.doz>0?r.cogs/r.doz:0;
         const gpd=fpd-cpd;
@@ -9884,6 +10256,12 @@ async function _planCascade(table,row){
       else if(cands.length>1) plan.push({kind:"note",label:`${cands.length} تراکنش صندوق با همین مبلغ/تاریخ پیدا شد — برای جلوگیری از حذف اشتباه، دستی در صندوق بررسی کن`});
     }
     if((+row.dozen||0)>0) plan.push({kind:"fgadd",prod:row.product,dozen:+row.dozen,label:`${row.dozen} درجن «${row.product||""}» به گدام جنس برمیگردد`});
+    // اجرت جمشید/دفتر ثبت‌شده برای همین فاکتور هم از حساب سرکاریگران برگشت می‌شود
+    const wRows=await sbGetQuiet("production",`?select=id,total_wage&voucher_no=like.${encodeURIComponent(SALE_WAGE_PREFIX+row.id+"-*")}`)||[];
+    if(wRows.length){
+      const wSum=wRows.reduce((a,r)=>a+(+r.total_wage||0),0);
+      plan.push({kind:"saledelwage",ids:wRows.map(r=>r.id),label:`اجرت سرکاریگران این فاکتور (${afn(wSum)}) هم از حساب کارگران پاک می‌شود`});
+    }
   }
   else if(table==="purchases"){
     if((+row.kg||0)>0&&row.material) plan.push({kind:"unbuy",mat:row.material,kg:+row.kg,label:`${row.kg} واحد «${row.material}» از انبار مواد کسر میشود`});
@@ -9955,6 +10333,7 @@ async function _applyCascade(plan){
       }
       else if(p.kind==="delexp"&&p.ids?.length){ for(const id of p.ids) await sbDelete("expenses","?id=eq."+encodeURIComponent(id)); }
       else if(p.kind==="delemp"&&p.ids?.length){ for(const id of p.ids) await sbDelete("employee_payments","?id=eq."+encodeURIComponent(id)); }
+      else if(p.kind==="saledelwage"&&p.ids?.length){ for(const id of p.ids) await sbDelete("production","?id=eq."+encodeURIComponent(id)); }
     }catch(e){ console.warn("cascade:",p.kind,e); }
   }
 }
@@ -10259,12 +10638,18 @@ async function saveEditRecord(){
   if(_editTable==="sales"){
     body.total=(body.dozen||0)*(body.price_per_doz||0);
     body.remaining=Math.max(0,body.total-(body.paid||0));
-    // COGS و سود دوباره حساب می‌شوند تا ویرایش درجن، سود را بی‌ثبات نکند
+    // COGS و سود دوباره حساب می‌شوند؛ اجرت جمشید/دفتر هم داخل COGS می‌آید
     try{
-      const cpd=await getRealCogsPerDozen(_editRow?.product||"");
-      body.cogs=+(cpd*(body.dozen||0)).toFixed(2);
+      const prod=_editRow?.product||"";
+      const rates=await saleWageRatesForLedger(_editId,prod);
+      const wages=saleWageForProduct(prod,body.dozen,rates);
+      const prodCostMap=buildProdCostMap(await sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no")||[]);
+      const pc=prodCostMap[normalizeProductName(prod)];
+      const cpd=pc&&pc.doz>0?Math.max(0,(pc.cogs-pc.wage)/pc.doz):(+calcCOGS(prod,1)||0);
+      body.cogs=+((cpd*(body.dozen||0))+wages.total).toFixed(2);
       body.profit=+(body.total-body.cogs).toFixed(2);
       body.gross_profit=body.profit;
+      Object.assign(body,await saleWageBody(wages));
     }catch(e){}
   }
   if(_editTable==="production"){body.remaining_wage=Math.max(0,(body.total_wage||0)-(body.paid_wage||0));}
@@ -10316,6 +10701,8 @@ async function saveEditRecord(){
         const oldDoz=+( _editRow.dozen||0), newDoz=+(body.dozen||0);
         if(newDoz>oldDoz) await deductFinishedGoods(_editRow.product,newDoz-oldDoz);
         else if(oldDoz>newDoz) await restoreFinishedGoods(_editRow.product,oldDoz-newDoz);
+        // اجرت جمشید/دفتر با تعداد/تاریخ جدید همگام می‌شود (ردیف قبلی به‌روز می‌شود، نه تکراری)
+        await syncSaleWageLedger(_editId,{date:body.date||_editRow.date,product:_editRow.product,dozen:newDoz});
       }
     }catch(e){ console.warn("edit sync:",e); }
     document.getElementById("ef-msg").innerHTML='<div class="ib ok">✅ ذخیره شد!</div>';
