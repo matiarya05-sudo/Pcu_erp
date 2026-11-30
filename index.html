@@ -1925,11 +1925,10 @@ notify pgrst, 'reload schema';</pre>
         <select id="c-paykind" onchange="updateCashOutFields()">
           <option value="company_expense">💸 مصرف شرکت</option>
           <option value="partner_withdraw">🤝 برداشت شریک</option>
-          <option value="employee_pay">👷 معاش/پیش‌پرداخت کارمند</option>
+          <option value="employee_pay">👷 معاش / پیش‌پرداخت کارمند</option>
           <option value="loan_out">🏦 قرض داده شده</option>
           <option value="other_out">📋 سایر</option>
           <option value="supplier_prepay">🏭 پیش‌پرداخت به تامین‌کننده</option>
-          <option value="employee_prepay">👷 پیش‌پرداخت به کارمند</option>
         </select>
       </div>
       <div class="fg" id="c-expcat-wrap" style="display:none">
@@ -2304,6 +2303,8 @@ notify pgrst, 'reload schema';</pre>
       <div><label class="lbl">مقدار معاش (؋)</label><input class="inp" id="ee-salary" type="number" placeholder="15000"></div>
       <div><label class="lbl">تاریخ شروع</label><input class="inp" id="ee-date" placeholder="1405/01/01"></div>
     </div>
+    <div style="margin-bottom:10px"><label class="lbl">بدهی قبلی / پیش‌پرداخت افتتاحیه (؋)</label><input class="inp" id="ee-opening" type="number" min="0" value="0" placeholder="0"></div>
+    <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:10px">💡 از صندوق کسر نمی‌شود؛ به عنوان بدهی قبلی کارمند ثبت و از اجرت/معاش آینده کم می‌شود.</div>
     <div style="margin-bottom:10px"><label class="lbl">یادداشت</label><input class="inp" id="ee-notes" placeholder="..."></div>
     <div id="ee-msg"></div>
     <div style="display:flex;gap:8px;margin-top:14px">
@@ -2351,6 +2352,8 @@ notify pgrst, 'reload schema';</pre>
         </div>
         <div class="fg"><label id="ae-slabel">مقدار معاش (؋)</label><input type="number" inputmode="decimal" id="ae-sal" min="0" value="0" inputmode="decimal"/></div>
       </div>
+      <div class="fg"><label>بدهی قبلی / پیش‌پرداخت افتتاحیه (؋)</label><input type="number" inputmode="decimal" id="ae-opening" min="0" value="0" placeholder="0"/></div>
+      <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:9px">💡 این مبلغ از صندوق کسر نمی‌شود؛ فقط به عنوان بدهی قبلی کارمند ثبت می‌شود و از اجرت/معاش آینده او کم می‌شود.</div>
       <div class="fg"><label>تاریخ شروع کار</label><input id="ae-hire"/></div>
       <div class="fg"><label>یادداشت</label><input id="ae-notes" placeholder="اختیاری..."/></div>
     </div>
@@ -2420,7 +2423,7 @@ notify pgrst, 'reload schema';</pre>
 <!-- ══ CHEQUE MODAL ══ -->
 <div class="modal-overlay" id="modalAddCheque">
   <div class="modal">
-    <div class="modal-head"><h3>🏦 ثبت قرض جدید</h3><button class="close-btn" onclick="closeModal('modalAddCheque')">✕</button></div>
+    <div class="modal-head"><h3 id="chq-title">🏦 ثبت قرض جدید</h3><button class="close-btn" onclick="closeModal('modalAddCheque')">✕</button></div>
     <div class="modal-body">
       <div id="chq-msg"></div>
       <div class="row2">
@@ -3725,11 +3728,10 @@ const CASH_IN=["وصول از مشتری","پیش‌پرداخت از مشتری
 const CASH_OUT_KIND=[
   {value:"company_expense",label:"مصرف شرکت",icon:"💸"},
   {value:"partner_withdraw",label:"برداشت شریک",icon:"🤝"},
-  {value:"employee_pay",label:"معاش/پیش‌پرداخت کارمند",icon:"👷"},
+  {value:"employee_pay",label:"معاش / پیش‌پرداخت کارمند",icon:"👷"},
   {value:"loan_out",label:"قرض داده شده",icon:"🏦"},
   {value:"other_out",label:"سایر",icon:"📋"},
   {value:"supplier_prepay",label:"پیش‌پرداخت به تامین‌کننده",icon:"🏭"},
-  {value:"employee_prepay",label:"پیش‌پرداخت به کارمند",icon:"👷"},
 ];
 const CASH_OUT=CASH_OUT_KIND.map(k=>k.label);
 // نرخ مرجع (استاندارد) سرباری فی درجن — برای مقایسه با مصرف واقعی فی درجن
@@ -4064,7 +4066,7 @@ async function renderDash(){
     sbGet("sales","?select=id,total,remaining,cogs,dozen,product,province,date"),
     sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no,worker,date"),
     sbGet("cash_ledger","?select=category,amount_in,amount_out,currency"),
-    sbGet("supplier_balances","?select=balance_usd"),
+    sbGet("supplier_balances","?select=balance_usd,balance_afn"),
     sbGet("expenses","?select=amount"),
     sbGet("cash_balances","?select=afn&order=id.asc&limit=1"),
   ]);
@@ -4092,20 +4094,23 @@ async function renderDash(){
   const custOB=CUSTOMERS.reduce((a,c)=>a+(c.ob||0),0);
   const custNew=(salesData||[]).reduce((a,r)=>a+(+r.remaining||0),0);
   const suppUSD=(suppRows||[]).reduce((a,r)=>a+(+r.balance_usd||0),0);
+  // همان «جمع بدهی افغانی (؋)» صفحه تامین‌کنندگان
+  const suppAFN=(suppRows||[]).reduce((a,r)=>a+(+r.balance_afn||0),0);
+  const suppCombinedAfn=suppUSD*S.usdRate+suppAFN;
   const invVal=Object.values(S.stockMap).reduce((a,m)=>a+(m.kg*m.avgCost),0);
   const expTotal=(expRows||[]).reduce((a,r)=>a+(+r.amount||0),0);
 
   let alerts="";
   const hasCashData=afnCashRows.length>0||afnBase>0;
   if(hasCashData && cash<50000) alerts+=`<div class="ib warn">💵 موجودی نقد ${afn(cash)} — کمبود نقدینگی!</div>`;
-  if(suppUSD>20000) alerts+=`<div class="ib warn">🏭 بدهی تامین‌کنندگان ${usd(suppUSD)} — برنامه پرداخت!</div>`;
+  if(suppUSD>20000 || suppAFN>(S.usdRate*20000)) alerts+=`<div class="ib warn">🏭 بدهی تامین‌کنندگان ${usd(suppUSD)} + ${afn(suppAFN)} — جمع: ${afn(suppCombinedAfn)} — برنامه پرداخت!</div>`;
   document.getElementById("dash-alerts").innerHTML=alerts;
 
   document.getElementById("dash-kpis").innerHTML=[
     {l:"موجودی نقد",v:afn(cash),s:"افغانی",c:"gd",e:"💵"},
     {l:"طلبات مشتریان",v:afn(custOB+custNew),s:"۱۲۴ مشتری",c:"bl",e:"👥"},
     {l:"سود ناخالص",v:afn(gp),s:ts>0?Math.round(gp/ts*100)+"% حاشیه":"—",c:"gr",e:"💹"},
-    {l:"بدهی تامین‌کنندگان",v:usd(suppUSD),s:"≈ "+afn(suppUSD*S.usdRate),c:"rd",e:"🏭"},
+    {l:"بدهی تامین‌کنندگان",v:`${(+suppUSD).toFixed(2)} $ <span style="font-size:13px;color:var(--og);font-weight:700">+ ${(+suppAFN).toLocaleString()} ؋</span>`,s:"جمع به افغانی: "+afn(suppCombinedAfn),c:"rd",e:"🏭"},
     {l:"سود خالص",v:afn(np),s:"COGS شامل اجرت است",c:np>=0?"gr":"rd",e:"📊"},
     {l:"مصارف شرکت",v:afn(expTotal),s:"اطلاعاتی — بدون تأثیر بر سود",c:"gd",e:"💸"},
     {l:"ارزش موجودی",v:afn(invVal),s:"میانگین متحرک",c:"tl",e:"📦"},
@@ -5230,7 +5235,7 @@ async function renderReport(){
     sbGet("fixed_assets","?select=purchase_price_usd,useful_life_years,salvage_value,purchase_date,status"),
     sbGet("partners","?select=id,initial_capital"),
     sbGet("partner_transactions","?select=type,amount_afn"),
-    sbGet("employees","?select=salary_amount,is_active"),
+    sbGet("employees","?select=*"),
     sbGet("employee_payments","?select=amount_afn,type"),
   ]);
   const ts=(sRows||[]).reduce((a,r)=>a+(+r.total||0),0);
@@ -5272,10 +5277,12 @@ async function renderReport(){
   const assetTotal=cash+usdCashAfn+(custOB+custNew)+invVal+fgVal+faBookAfn;
   // معوقات کارمندان = معاش ثابت + اجرت تولید/فروش − پرداخت‌های ثبت‌شده
   const wageDue=(pRows||[]).reduce((a,r)=>a+(+r.total_wage||0),0);
+  const openingAdvDue=(empRows||[]).filter(e=>e.is_active!==false).reduce((a,e)=>a+empOpeningAdvance(e),0);
   const salaryDue=Math.max(0,
     (empRows||[]).filter(e=>e.is_active!==false).reduce((a,e)=>a+(+e.salary_amount||0),0)
     +wageDue
-    -(payRows||[]).filter(p=>p.type==="salary"||p.type==="advance").reduce((a,p)=>a+(+p.amount_afn||0),0));
+    -(payRows||[]).filter(p=>p.type==="salary"||p.type==="advance").reduce((a,p)=>a+(+p.amount_afn||0),0)
+    -openingAdvDue);
   const liabAfn=suppAfn+salaryDue;
   const liabTotal=suppUSD*S.usdRate+liabAfn;
   const partnerCapital=(ptRows||[]).filter(t=>t.type==="capital").reduce((a,r)=>a+(+r.amount_afn||0),0)
@@ -5320,8 +5327,9 @@ async function renderReport(){
     bsRow("دارایی‌های ثابت (ارزش دفتری)",afn(faBookAfn))+
     bsRow("جمع دارایی‌ها",afn(assetTotal),"var(--gr)",true)+
     `<div style="font-size:11px;font-weight:800;color:var(--rd);margin:10px 0 6px">بدهی‌ها</div>`+
-    bsRow("بدهی تامین‌کنندگان ("+usd(suppUSD)+")",afn(suppUSD*S.usdRate))+
-    bsRow("بدهی افغانی تامین‌کنندگان",afn(suppAfn))+
+    bsRow(`بدهی تامین‌کنندگان — دالری (${usd(suppUSD)})`,afn(suppUSD*S.usdRate))+
+    bsRow(`بدهی تامین‌کنندگان — افغانی (${afn(suppAfn)})`,afn(suppAfn))+
+    bsRow("جمع بدهی تامین‌کنندگان (دالر + افغانی)",afn(suppUSD*S.usdRate+suppAfn),"var(--rd)",true)+
     bsRow("معاش و اجرت باقی‌مانده کارمندان",afn(salaryDue))+
     bsRow("جمع بدهی‌ها",afn(liabTotal),"var(--rd)",true)+
     `<div style="font-size:11px;font-weight:800;color:var(--gd);margin:10px 0 6px">حقوق صاحبان سهام</div>`+
@@ -5372,8 +5380,9 @@ async function renderSettings(){
     const salary=+e.salary_amount||0;
     // اجرت با شناسه کارمند یا نام (جمشید ↔ جمشید ماشین‌کار) جمع می‌شود
     const wage=workerWageForEmployee(e,pRows);
-    const paid=(payById[e.id]!==undefined?payById[e.id]:(payByName[name]||0));
-    return{id:e.id,name,dept:e.department||e.role||(e.type==="apprentice"?"شاگرد":"کارمند"),salary,wage,paid,rem:salary+wage-paid,active:e.is_active!==false};
+    const opening=empOpeningAdvance(e);
+    const paid=(payById[e.id]!==undefined?payById[e.id]:(payByName[name]||0))+opening;
+    return{id:e.id,name,dept:e.department||e.role||(e.type==="apprentice"?"شاگرد":"کارمند"),salary,wage,opening,paid,rem:salary+wage-paid,active:e.is_active!==false};
   });
   // کارگرانی که در employees ثبت نشده‌اند (مثلاً «دفتر») ولی اجرت در حساب دارند
   const virtualWage={};
@@ -5390,7 +5399,7 @@ async function renderSettings(){
   });
   Object.entries(virtualWage).forEach(([nm,wage])=>{
     const paid=payByName[nm]||0;
-    staffRows.push({id:null,name:nm,dept:"حساب اجرت سرکاریگر",salary:0,wage,paid,rem:wage-paid,active:true,virtual:true});
+    staffRows.push({id:null,name:nm,dept:"حساب اجرت سرکاریگر",salary:0,wage,opening:0,paid,rem:wage-paid,active:true,virtual:true});
   });
   document.getElementById("staff-tbl").innerHTML=staffRows.length?`
     <table><thead><tr><th>نام</th><th>بخش</th><th>معاش ماهانه</th><th>اجرت تولید</th><th>پرداخت</th><th>باقی</th><th></th></tr></thead>
@@ -5399,8 +5408,8 @@ async function renderSettings(){
         <td><span class="bb bbl">${escHTML(String(s.dept))}</span></td>
         <td class="tdr">${afn(s.salary)}</td>
         <td class="tdr" style="color:var(--bl)">${afn(s.wage)}</td>
-        <td class="tdr" style="color:var(--gr)">${afn(s.paid)}</td>
-        <td>${s.rem>0?`<span class="bb br2">${afn(s.rem)}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
+        <td class="tdr" style="color:var(--gr)"${s.opening?` title="شامل پیش‌پرداخت/بدهی افتتاحیه: ${afn(s.opening)}"`:""}>${afn(s.paid)}</td>
+        <td>${s.rem>0?`<span class="bb br2">${afn(s.rem)}</span>${s.opening?`<div style="font-size:9px;color:var(--t3);margin-top:2px">پیش‌پرداخت افتتاحیه: ${afn(s.opening)} (کسر شد)</div>`:""}`:s.rem<0?`<span class="bb br2">قرضدار / پیش‌پرداخت: ${afn(Math.abs(s.rem))}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
         <td>${s.virtual?'<span class="bb bpp" title="این نام در جدول کارمندان نیست؛ اجرت از فاکتورهای فروش ثبت شده">اجرت فروش</span>':`<button onclick="deleteEmployee(${s.id},'renderSettings')" title="حذف کارمند و پرداخت‌ها" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button>`}</td>
       </tr>`).join("")}</tbody></table>`:
     `<p style="font-size:12px;color:var(--t3);text-align:center;padding:10px">هنوز کارمندی ثبت نشده — از بخش کارمندان اضافه کن</p>`;
@@ -7245,7 +7254,6 @@ function updateCashOutFields(){
       kind==="employee_pay"?"💡 این مبلغ از صندوق کسر شده و در پرداخت‌های کارمند ثبت می‌شود.":
       kind==="loan_out"?"💡 این مبلغ فقط در صندوق به عنوان «قرض داده شده» ثبت می‌شود.":
       kind==="supplier_prepay"?"💡 این مبلغ از صندوق کسر شده و از بدهی تامین‌کننده کم می‌شود (منفی = اعتبار ما نزد او).":
-      kind==="employee_prepay"?"💡 این مبلغ از صندوق کسر شده و در پرداخت‌های کارمند به عنوان «پیش‌پرداخت» ثبت می‌شود.":
       "💡 این مبلغ فقط در صندوق به عنوان خروجی «سایر» ثبت می‌شود.";
   }
   updateCashPrepayFields();
@@ -7276,7 +7284,7 @@ function updateCashCustomerField(){
   if(cur&&CUSTOMERS.some(c=>String(c.id)===String(cur))) sel.value=cur;
 }
 
-// منوی «نوع پرداخت» خروجی — گزینه‌های پیش‌پرداخت همیشه تضمین می‌شوند
+// منوی «نوع پرداخت» خروجی — گزینه‌ها از CASH_OUT_KIND ساخته می‌شوند
 function ensureCashOutKindOptions(){
   const sel=document.getElementById("c-paykind");
   if(!sel) return;
@@ -7293,7 +7301,8 @@ function updateCashPrepayFields(){
   const typeVal=String(document.getElementById("c-type")?.value||"");
   const kind=document.getElementById("c-paykind")?.value||"";
   const suppOn=isOut ? kind==="supplier_prepay" : typeVal.includes("تامین‌کننده");
-  const empOn=isOut ? kind==="employee_prepay" : typeVal.includes("کارمند");
+  // کارمند در حالت خروجی از منوی «نوع پرداخت» (employee_pay) و فیلد c-person استفاده می‌کند
+  const empOn=!isOut && typeVal.includes("کارمند");
   const suppWrap=document.getElementById("c-supp-wrap");
   const empWrap=document.getElementById("c-emp-wrap");
   if(suppWrap) suppWrap.style.display=suppOn?"block":"none";
@@ -7569,9 +7578,6 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
   }else if(kind==="supplier_prepay"){
     if(!supp){setMsg('<div class="ib err">تامین‌کننده را انتخاب کن!</div>');return;}
     cashType="پیش‌پرداخت به تامین‌کننده — "+(supp.n||"");
-  }else if(kind==="employee_prepay"){
-    if(!emp){setMsg('<div class="ib err">کارمند را انتخاب کن!</div>');return;}
-    cashType="پیش‌پرداخت به کارمند — "+_cashPersonName(emp);
   }else{
     const custom=(document.getElementById("c-custom-type")?.value||"").trim();
     cashType=custom||"سایر خروجی";
@@ -7636,13 +7642,6 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
     window._lastSBError=null;
     const r=await applySupplierPrepayment(supp,amt);
     if(!r){ok=false;extraErr=window._lastSBError||"خطا در بروزرسانی بدهی تامین‌کننده";}
-  }else if(kind==="employee_prepay"){
-    window._lastSBError=null;
-    const r=await sbPost("employee_payments",{
-      employee_id:+emp.id,employee_name:_cashPersonName(emp),
-      date,payment_date:date,amount_afn:amt,type:"advance",notes:desc||cashType
-    });
-    if(!r){ok=false;extraErr=window._lastSBError||"";}
   }
 
   // ۳) اگر ثبت دفتر مربوطه شکست خورد، تراکنش صندوق برگشت داده می‌شود
@@ -8348,6 +8347,23 @@ const EMP_STYPE_LABEL={monthly:"ماهانه",per_dozen:"فی درجن",daily:"�
 
 
 // ── EDIT EMPLOYEE ──
+// ── پیش‌پرداخت/بدهی افتتاحیه کارمند ──
+// اگر ستون opening_advance در Supabase موجود باشد همان خوانده می‌شود؛
+// در غیر این صورت مقدار در notes با مارکر [[OPEN_ADV:...]] نگهداری می‌شود (بدون تغییر صندوق).
+function empOpeningAdvance(e){
+  const direct=+(e?.opening_advance);
+  if(Number.isFinite(direct)&&direct>0) return direct;
+  const m=String(e?.notes||"").match(/\[\[OPEN_ADV:(-?\d+(?:\.\d+)?)\]\]/);
+  return m?Math.max(0,+(m[1]||0)):0;
+}
+function empNotesClean(notes){
+  return String(notes||"").replace(/\[\[OPEN_ADV:-?\d+(?:\.\d+)?\]\]/g,"").trim();
+}
+function empNotesWithOpening(notes,amount){
+  const base=empNotesClean(notes);
+  const n=Math.max(0,+amount||0);
+  return n>0?(base?base+" ":"")+`[[OPEN_ADV:${n}]]`:base;
+}
 let _editEmpId=null;
 let _allEmps=[];
 async function openEditEmp(id){
@@ -8360,7 +8376,8 @@ async function openEditEmp(id){
   document.getElementById("ee-stype").value=e.salary_type||"monthly";
   document.getElementById("ee-salary").value=e.salary_amount||"";
   document.getElementById("ee-date").value=e.start_date||"";
-  document.getElementById("ee-notes").value=e.notes||"";
+  document.getElementById("ee-opening").value=empOpeningAdvance(e)||0;
+  document.getElementById("ee-notes").value=empNotesClean(e.notes);
   document.getElementById("ee-msg").innerHTML="";
   openModal("modalEditEmp");
 }
@@ -8369,16 +8386,24 @@ async function saveEditEmp(){
   if(!name){alert("نام را وارد کن");return;}
   const btn=document.getElementById("ee-btn");
   if(btn){btn.disabled=true;btn.textContent="در حال ذخیره...";}
-  const res=await sbPatch("employees",{
+  const opening=Math.max(0,+(document.getElementById("ee-opening").value)||0);
+  const cleanNotes=empNotesClean(document.getElementById("ee-notes").value);
+  const base={
     name_fa:name,
     phone:document.getElementById("ee-phone").value,
     type:document.getElementById("ee-type").value,
     salary_type:document.getElementById("ee-stype").value,
     salary_amount:+(document.getElementById("ee-salary").value)||0,
     start_date:document.getElementById("ee-date").value,
-    notes:document.getElementById("ee-notes").value,
     updated_at:new Date().toISOString()
-  },`?id=eq.${_editEmpId}`);
+  };
+  window._lastSBError=null;
+  // اول با ستون واقعی؛ اگر دیتابیس قدیمی ستون را نداشت، در notes ذخیره می‌شود
+  let res=await sbPatch("employees",{...base,notes:cleanNotes,opening_advance:opening},`?id=eq.${_editEmpId}`);
+  if(res===null){
+    window._lastSBError=null;
+    res=await sbPatch("employees",{...base,notes:empNotesWithOpening(cleanNotes,opening)},`?id=eq.${_editEmpId}`);
+  }
   if(btn){btn.disabled=false;btn.textContent="ذخیره ✓";}
   if(res){
     document.getElementById("ee-msg").innerHTML='<div class="ib ok">✅ ذخیره شد!</div>';
@@ -8410,7 +8435,8 @@ async function renderEmp(){
   });
   const totalWage=rows.reduce((a,r)=>a+(+r.salary_amount||0),0)
     +wageRows.reduce((a,r)=>a+(+r.total_wage||0),0);
-  const totalPaid=Object.values(payMap).reduce((a,r)=>a+(r.paid||0),0);
+  const totalOpening=rows.reduce((a,r)=>a+empOpeningAdvance(r),0);
+  const totalPaid=Object.values(payMap).reduce((a,r)=>a+(r.paid||0),0)+totalOpening;
   document.getElementById("emp-wage").textContent=afn(totalWage);
   document.getElementById("emp-rem").textContent=afn(Math.max(0,totalWage-totalPaid));
   // KPI شاگردان بسته‌بندی
@@ -8420,13 +8446,14 @@ async function renderEmp(){
   if(kpiEl&&kpiList&&apprentices.length>0){
     kpiEl.style.display="block";
     kpiList.innerHTML=apprentices.map(a=>{
-      const pd=payMap[a.id]?.paid||0;
-      const rem=Math.max(0,(+a.salary_amount||0)-pd);
+      const opening=empOpeningAdvance(a);
+      const pd=(payMap[a.id]?.paid||0)+opening;
+      const rem=(+a.salary_amount||0)-pd;
       return`<div style="background:var(--b3);border-radius:8px;padding:8px 12px;flex:1;min-width:120px">
         <div style="font-size:12px;font-weight:700;margin-bottom:4px">${a.name_fa||a.name||"—"}</div>
         <div style="font-size:10px;color:var(--t2)">معاش ماهانه: <span style="color:var(--gd);font-weight:700">${afn(a.salary_amount||0)}</span></div>
-        <div style="font-size:10px;color:var(--t2)">پرداخت شده: <span style="color:var(--gr);font-weight:700">${afn(pd)}</span></div>
-        <div style="font-size:10px;margin-top:4px">${rem>0?`<span style="color:var(--rd);font-weight:700">باقی: ${afn(rem)}</span>`:'<span style="color:var(--gr)">✅ تسویه</span>'}</div>
+        <div style="font-size:10px;color:var(--t2)"${opening?` title="شامل پیش‌پرداخت/بدهی افتتاحیه: ${afn(opening)}"`:""}>پرداخت شده: <span style="color:var(--gr);font-weight:700">${afn(pd)}</span></div>
+        <div style="font-size:10px;margin-top:4px">${rem>0?`<span style="color:var(--rd);font-weight:700">باقی: ${afn(rem)}</span>`:rem<0?`<span style="color:var(--rd);font-weight:700">قرضدار / پیش‌پرداخت: ${afn(Math.abs(rem))}</span>`:'<span style="color:var(--gr)">✅ تسویه</span>'}</div>
         <div style="display:flex;gap:4px;margin-top:6px">
           <button onclick="openEmpPay(${a.id},'${(a.name_fa||a.name||"").replace(/'/g,"")}')" style="background:var(--gr2);border:1px solid rgba(34,197,94,.3);color:var(--gr);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit;flex:1">💵 پرداخت</button>
           <button onclick="showEmpPays(${a.id},'${(a.name_fa||a.name||"").replace(/'/g,"")}')" style="background:var(--bl2);border:1px solid rgba(59,158,255,.3);color:var(--bl);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-family:inherit;flex:1">📋 تاریخچه</button>
@@ -8457,9 +8484,10 @@ async function renderEmp(){
     })));
   }
   document.getElementById("emp-tbody").innerHTML=list.length?list.map((e,i)=>{
-    const pd=payMap[e.id]?.paid||0;
+    const opening=e._virtual?0:empOpeningAdvance(e);
+    const pd=(payMap[e.id]?.paid||0)+opening;
     const wage=e._virtual?(+e._wage||0):workerWageForEmployee(e,wageRows);
-    const rem=Math.max(0,(+e.salary_amount||0)+wage-pd);
+    const rem=(+e.salary_amount||0)+wage-pd;
     return`<tr${e._virtual?' style="background:rgba(212,168,67,.05)"':""}>
       <td style="color:var(--t3)">${i+1}</td>
       <td style="font-weight:700">${e.name_fa||e.name||"—"}</td>
@@ -8468,8 +8496,8 @@ async function renderEmp(){
       <td style="color:var(--t2)">${EMP_STYPE_LABEL[e.salary_type]||e.salary_type}</td>
       <td class="tdr" style="color:var(--gd);font-weight:700">${afn(e.salary_amount||0)}</td>
       <td class="tdr" style="color:var(--bl)">${afn(wage)}</td>
-      <td class="tdr" style="color:var(--gr)">${afn(pd)}</td>
-      <td class="tdr">${rem>0?`<span class="bb br2">${afn(rem)}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
+      <td class="tdr" style="color:var(--gr)"${opening?` title="شامل پیش‌پرداخت/بدهی افتتاحیه: ${afn(opening)}"`:""}>${afn(pd)}</td>
+      <td class="tdr">${rem>0?`<span class="bb br2">${afn(rem)}</span>${opening?`<div style="font-size:9px;color:var(--t3);margin-top:2px">پیش‌پرداخت افتتاحیه: ${afn(opening)} (کسر شد)</div>`:""}`:rem<0?`<span class="bb br2">قرضدار / پیش‌پرداخت: ${afn(Math.abs(rem))}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
       <td style="display:flex;gap:4px">
         ${e._virtual
           ? '<span class="bb bpp" style="font-size:9px" title="این نام در جدول کارمندان ثبت نیست؛ اجرت از فاکتورهای فروش آمده">اجرت فروش</span>'
@@ -8500,7 +8528,9 @@ async function saveAddEmp(){
   const name=document.getElementById("ae-name").value.trim();
   if(!name){document.getElementById("ae-msg").innerHTML='<div class="ib err">نام الزامی</div>';return;}
   document.getElementById("ae-btn").disabled=true;document.getElementById("ae-btn").textContent="در حال ذخیره...";
-  const res=await sbPost("employees",{
+  const opening=Math.max(0,+(document.getElementById("ae-opening").value)||0);
+  const cleanNotes=empNotesClean(document.getElementById("ae-notes").value);
+  const base={
     name_fa:name,
     type:document.getElementById("ae-role").value,
     department:document.getElementById("ae-dept").value,
@@ -8508,9 +8538,15 @@ async function saveAddEmp(){
     salary_amount:+(document.getElementById("ae-sal").value)||0,
     start_date:document.getElementById("ae-hire").value||today(),
     phone:document.getElementById("ae-phone").value,
-    notes:document.getElementById("ae-notes").value,
     is_active:true
-  });
+  };
+  window._lastSBError=null;
+  let res=await sbPost("employees",{...base,notes:cleanNotes,opening_advance:opening});
+  if(res===null){
+    // دیتابیس قدیمی ستون opening_advance ندارد → در notes نگهداری می‌شود
+    window._lastSBError=null;
+    res=await sbPost("employees",{...base,notes:empNotesWithOpening(cleanNotes,opening)});
+  }
   document.getElementById("ae-btn").disabled=false;document.getElementById("ae-btn").textContent="ثبت کارمند ✓";
   if(res){
     document.getElementById("ae-msg").innerHTML='<div class="ib ok">✅ کارمند ثبت شد!</div>';
@@ -8536,16 +8572,17 @@ async function saveEmpPay(){
   const msgEl=document.getElementById("ep-msg");
   if(!amt){msgEl.innerHTML='<div class="ib err">مبلغ الزامی</div>';return;}
   // ── کنترول باقی معاش (فقط برای معاش ماهانه) ──
-  let empSal=0, empSType="monthly";
+  let empSal=0, empSType="monthly", empOpening=0;
   try{
-    const er=await sbGet("employees","?id=eq."+empId+"&select=salary_amount,salary_type")||[];
+    const er=await sbGet("employees","?id=eq."+empId+"&select=*")||[];
     empSal=+(er[0]?.salary_amount||0); empSType=er[0]?.salary_type||"monthly";
+    empOpening=empOpeningAdvance(er[0]||{});
     const pays=await sbGet("employee_payments","?employee_id=eq."+empId+"&select=amount_afn,type,date")||[];
-    // باقی معاش = معاش ماهانه − پرداخت‌های همین ماه (پیش‌پرداخت هم کسر می‌شود)
+    // باقی معاش = معاش ماهانه − پرداخت‌های همین ماه − پیش‌پرداخت/بدهی افتتاحیه
     const curMonth=today().slice(0,7);
     const netPaid=pays.filter(p=>_expFaDate(p.date).slice(0,7)===curMonth)
       .reduce((a,p)=>a+(p.type==="deduction"?-(+p.amount_afn||0):(+p.amount_afn||0)),0);
-    const rem=Math.max(0,empSal-netPaid);
+    const rem=Math.max(0,empSal-netPaid-empOpening);
     if(payType!=="deduction"&&empSType==="monthly"&&empSal>0&&amt>rem+0.01){
       msgEl.innerHTML=`<div class="ib err">مبلغ از باقی معاش بیشتر است — باقی: ${afn(rem)}</div>`;
       return;
@@ -8892,6 +8929,9 @@ function _loanAmountLabel(rows){
   return parts.length?parts.join(" • "):afn(0);
 }
 let _loanTableOk=null;
+let _chequeRows=[];
+let _editChequeId=null;
+let _editChequeTable="loans";
 async function renderCheque(){
   // جدول اصلی loans است؛ اگر در دیتابیس قدیمی نبود، collects با همان ساختار نمایش داده می‌شود
   let rows=[];
@@ -8912,6 +8952,7 @@ async function renderCheque(){
       notes:_loanNotes({cur:"AFN",person:r.person||"",no:r.collect_no||"",bank:r.bank||""})
     }));
   }
+  _chequeRows=rows;
   const inRows=rows.filter(r=>r.loan_type==="receive");
   const outRows=rows.filter(r=>r.loan_type==="pay");
   // کلید عددی تاریخ فارسی: امروز، سررسیدهای معوق و سررسید ۷ روز آینده
@@ -8941,7 +8982,6 @@ async function renderCheque(){
   document.querySelectorAll("[id^='cf-']").forEach(b=>b.className="btn bsec");
   const btn=document.getElementById("cf-"+_collectFilter);
   if(btn) btn.className="btn bpri";
-  const STATUS={pending:'<span class="bb bog">⏳ باقی</span>',cleared:'<span class="bb bg2">✅ برگشت شد</span>',bounced:'<span class="bb br2">❌ پس نداد</span>'};
   const tb=document.getElementById("chq-tbody");
   if(!tb) return;
   tb.innerHTML=list.length?list.map((r,i)=>{
@@ -8966,9 +9006,9 @@ async function renderCheque(){
         <option value="cleared" ${r.status==="cleared"?"selected":""}>✅ برگشت شد</option>
         <option value="bounced" ${r.status==="bounced"?"selected":""}>❌ پس نداد</option>
       </select>
-      <div style="font-size:9px;color:var(--t3);margin-top:2px">${STATUS[r.status]||""}</div>
     </td>
     <td style="display:flex;gap:4px;flex-wrap:wrap">
+      <button onclick="openEditCheque(${r.id},'${r._table}')" title="ادیت قرض" style="background:var(--g3);border:1px solid rgba(212,168,67,.3);color:var(--gd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">✏️ ادیت</button>
       ${r.status==="pending"?`<button onclick="updateCheque(${r.id},'cleared','${r._table}')" style="background:var(--gr2);border:1px solid rgba(34,197,94,.3);color:var(--gr);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">✅ وصول</button>
       <button onclick="updateCheque(${r.id},'bounced','${r._table}')" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">❌ برگشت</button>`:""}
       <button onclick="deleteRecord('${r._table}',${r.id},'renderCheque')" title="حذف" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button>
@@ -8977,6 +9017,9 @@ async function renderCheque(){
 }
 function filterCheque(f){_collectFilter=f;renderCheque();}
 function initChequeModal(){
+  _editChequeId=null;
+  _editChequeTable="loans";
+  const title=document.getElementById("chq-title"); if(title) title.textContent="🏦 ثبت قرض جدید";
   const set=(id,v)=>{const el=document.getElementById(id); if(el) el.value=v;};
   set("chq-date",today());
   set("chq-due-date","");
@@ -8989,6 +9032,29 @@ function initChequeModal(){
   set("chq-currency","AFN");
   const msg=document.getElementById("chq-msg"); if(msg) msg.innerHTML="";
   const btn=document.getElementById("chq-btn"); if(btn){btn.disabled=false;btn.textContent="ثبت قرض ✓";}
+}
+function openEditCheque(id,table="loans"){
+  const t=table==="collects"?"collects":"loans";
+  const r=_chequeRows.find(x=>String(x.id)===String(id)&&String(x._table||"loans")===t);
+  if(!r){alert("این قرض در لیست پیدا نشد — صفحه را دوباره باز کن.");return;}
+  _editChequeId=r.id;
+  _editChequeTable=t;
+  openModal("modalAddCheque"); // فرم را ریست می‌کند؛ بعد مقادیر قرض را می‌گذاریم
+  const set=(id,v)=>{const el=document.getElementById(id); if(el) el.value=v;};
+  const meta=_loanMeta(r);
+  const dateVal=r.loan_date||r.date||"";
+  const dueVal=r.return_date||r.due_date||"";
+  set("chq-type",r.loan_type||"receive");
+  set("chq-person",meta.person||r.person||r.person_name_fa||"");
+  set("chq-date",dateVal?_expFaDate(dateVal):"");
+  set("chq-due-date",dueVal?_expFaDate(dueVal):"");
+  set("chq-no",meta.no||r.receipt_number||r.collect_no||"");
+  set("chq-bank",meta.bank||r.bank||"");
+  set("chq-amt",r.amount_afn||r.amount||"");
+  set("chq-desc",r.description_fa||r.description||"");
+  set("chq-currency",meta.cur||"AFN");
+  const title=document.getElementById("chq-title"); if(title) title.textContent="✏️ ادیت قرض";
+  const btn=document.getElementById("chq-btn"); if(btn){btn.disabled=false;btn.textContent="ذخیره تغییرات ✓";}
 }
 async function saveCheque(){
   const msg=document.getElementById("chq-msg");
@@ -9016,24 +9082,55 @@ async function saveCheque(){
     bank:(document.getElementById("chq-bank").value||"").trim()
   };
   window._lastSBError=null;
-  const res=await sbPost("loans",{
-    loan_type:document.getElementById("chq-type").value||"receive",
-    amount_afn:amt,
-    loan_date:parsed.iso,
-    return_date:dueIso,
-    status:"pending",
-    person_name_fa:person,
-    receipt_number:(document.getElementById("chq-no").value||"").trim()||null,
-    description_fa:(document.getElementById("chq-desc").value||"").trim(),
-    notes:_loanNotes(meta)
-  });
-  if(btn){btn.disabled=false;btn.textContent="ثبت قرض ✓";}
+  const receipt=(document.getElementById("chq-no").value||"").trim();
+  const desc=(document.getElementById("chq-desc").value||"").trim();
+  const loanType=document.getElementById("chq-type").value||"receive";
+  let res;
+  if(_editChequeId!=null){
+    if(_editChequeTable==="collects"){
+      res=await sbPatch("collects",{
+        type:loanType,
+        amount:amt,
+        date:parsed.iso,
+        due_date:dueIso,
+        person,
+        collect_no:receipt||null,
+        bank:meta.bank||"",
+        description:desc,
+        notes:_loanNotes(meta)
+      },`?id=eq.${encodeURIComponent(_editChequeId)}`);
+    }else{
+      res=await sbPatch("loans",{
+        loan_type:loanType,
+        amount_afn:amt,
+        loan_date:parsed.iso,
+        return_date:dueIso,
+        person_name_fa:person,
+        receipt_number:receipt||null,
+        description_fa:desc,
+        notes:_loanNotes(meta)
+      },`?id=eq.${encodeURIComponent(_editChequeId)}`);
+    }
+  }else{
+    res=await sbPost("loans",{
+      loan_type:loanType,
+      amount_afn:amt,
+      loan_date:parsed.iso,
+      return_date:dueIso,
+      status:"pending",
+      person_name_fa:person,
+      receipt_number:receipt||null,
+      description_fa:desc,
+      notes:_loanNotes(meta)
+    });
+  }
+  if(btn){btn.disabled=false;btn.textContent=_editChequeId!=null?"ذخیره تغییرات ✓":"ثبت قرض ✓";}
   if(res){
-    if(msg) msg.innerHTML='<div class="ib ok">✅ قرض ثبت شد!</div>';
+    if(msg) msg.innerHTML=_editChequeId!=null?'<div class="ib ok">✅ قرض ویرایش شد!</div>':'<div class="ib ok">✅ قرض ثبت شد!</div>';
     showSaved();
     setTimeout(()=>{closeModal("modalAddCheque");renderCheque();},900);
   } else if(msg){
-    msg.innerHTML=sbErrorHTML("خطا در ثبت قرض — دوباره امتحان کن");
+    msg.innerHTML=sbErrorHTML(_editChequeId!=null?"خطا در ویرایش قرض — دوباره امتحان کن":"خطا در ثبت قرض — دوباره امتحان کن");
   }
 }
 async function updateCheque(id,status,table="loans"){
