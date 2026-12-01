@@ -1982,15 +1982,15 @@ notify pgrst, 'reload schema';</pre>
         این مبلغ <b>موجودی دستی / افتتاحیه</b> هر ارز است. گردش‌های ثبت‌شده در دفتر صندوق به صورت خودکار روی آن جمع/کسر می‌شوند.
       </div>
       <div class="row2">
-        <div class="fg"><label>افغانی (؋)</label><input type="number" inputmode="decimal" step="0.01" id="cb-afn" placeholder="0"/></div>
-        <div class="fg"><label>دالر ($)</label><input type="number" inputmode="decimal" step="0.01" id="cb-usd" placeholder="0"/></div>
+        <div class="fg"><label>افغانی (؋)</label><input type="number" inputmode="decimal" step="0.01" id="cb-afn" placeholder="0 یا -1000"/></div>
+        <div class="fg"><label>دالر ($)</label><input type="number" inputmode="decimal" step="0.01" id="cb-usd" placeholder="0 یا -1000"/></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>کلدار (Rs)</label><input type="number" inputmode="decimal" step="0.01" id="cb-pkr" placeholder="0"/></div>
-        <div class="fg"><label>تومان (IRT)</label><input type="number" inputmode="decimal" step="1" id="cb-irt" placeholder="0"/></div>
+        <div class="fg"><label>کلدار (Rs)</label><input type="number" inputmode="decimal" step="0.01" id="cb-pkr" placeholder="0 یا -1000"/></div>
+        <div class="fg"><label>تومان (IRT)</label><input type="number" inputmode="decimal" step="1" id="cb-irt" placeholder="0 یا -1000"/></div>
       </div>
       <div class="ib info" style="font-size:10.5px;line-height:1.7">
-        📌 موجودی زنده هر ارز بعد از ذخیره در کارت‌های صندوق نمایش داده می‌شود.
+        📌 موجودی منفی مجاز است (پسمان) — مثال: <b>-1000</b>. موجودی زنده هر ارز بعد از ذخیره در کارت‌های صندوق نمایش داده می‌شود.
       </div>
     </div>
     <div class="modal-foot">
@@ -2833,21 +2833,28 @@ notify pgrst, 'reload schema';</pre>
 <!-- ══ PARTNER MODALS ══ -->
 <!-- ادیت شریک -->
 <div class="modal-overlay" id="modalEditPartner">
-  <div class="modal-box">
+  <div class="modal">
     <div class="modal-head"><h3>✏️ ادیت شریک</h3><button class="close-btn" onclick="closeModal('modalEditPartner')">✕</button></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
-      <div><label class="lbl">نام شریک</label><input class="inp" id="ep-name" placeholder="نام"></div>
-      <div><label class="lbl">تلفون</label><input class="inp" id="ep-phone" placeholder="07..."></div>
+    <div class="modal-body">
+      <div id="ped-msg"></div>
+      <div class="row2">
+        <div class="fg"><label>نام شریک</label><input class="inp" id="ped-name" placeholder="نام"></div>
+        <div class="fg"><label>تلفون</label><input class="inp" id="ped-phone" placeholder="07..."></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>درصد سهم (%)</label><input class="inp" id="ped-pct" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="25"></div>
+        <div class="fg"><label>تاریخ شراکت</label><input class="inp" id="ped-date" placeholder="1405/01/01"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>سرمایه اولیه / افتتاحیه (؋)</label><input class="inp" id="ped-capital" type="number" inputmode="decimal" step="0.01" placeholder="0 یا -1000"></div>
+        <div class="fg"><label>سرمایه اولیه / افتتاحیه ($)</label><input class="inp" id="ped-capital-usd" type="number" inputmode="decimal" step="0.01" placeholder="0 یا -1000"></div>
+      </div>
+      <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:10px">💡 سرمایه اولیه می‌تواند منفی باشد (پسمان) — مثال: <b>-1000</b></div>
+      <div class="fg"><label>یادداشت</label><input class="inp" id="ped-notes" placeholder="..."></div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
-      <div><label class="lbl">درصد سهم (%)</label><input class="inp" id="ep-pct" type="number" placeholder="25"></div>
-      <div><label class="lbl">تاریخ شراکت</label><input class="inp" id="ep-date" placeholder="1405/01/01"></div>
-    </div>
-    <div style="margin-bottom:10px"><label class="lbl">یادداشت</label><input class="inp" id="ep-notes" placeholder="..."></div>
-    <div id="ep-msg"></div>
-    <div style="display:flex;gap:8px;margin-top:14px">
+    <div class="modal-foot">
       <button class="btn bsec" onclick="closeModal('modalEditPartner')">انصراف</button>
-      <button class="btn bpri" onclick="saveEditPartner()">ذخیره ✓</button>
+      <button class="btn bpri" onclick="saveEditPartner()" id="ped-btn">ذخیره ✓</button>
     </div>
   </div>
 </div>
@@ -2867,9 +2874,10 @@ notify pgrst, 'reload schema';</pre>
       <div class="fg"><label>ایمیل / واتساپ</label><input id="ap-email" placeholder="اختیاری..."/></div>
       <div class="row2">
         <div class="fg"><label>درصد سهم (%)</label><input type="number" inputmode="decimal" id="ap-pct" min="0" max="100" step="0.1" placeholder="مثال: 25" inputmode="decimal"/></div>
-        <div class="fg"><label>سرمایه اولیه (؋)</label><input type="number" inputmode="decimal" id="ap-capital" min="0" placeholder="0" inputmode="decimal"/></div>
+        <div class="fg"><label>سرمایه اولیه (؋)</label><input type="number" inputmode="decimal" id="ap-capital" step="0.01" placeholder="0 یا -1000"/></div>
       </div>
-      <div class="fg"><label>سرمایه اولیه ($)</label><input type="number" inputmode="decimal" id="ap-capital-usd" min="0" step="0.01" placeholder="0" inputmode="decimal"/></div>
+      <div class="fg"><label>سرمایه اولیه ($)</label><input type="number" inputmode="decimal" id="ap-capital-usd" step="0.01" placeholder="0 یا -1000"/></div>
+      <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:9px">💡 سرمایه اولیه می‌تواند منفی باشد (پسمان) — مثال: <b>-1000</b></div>
       <div class="fg"><label>تاریخ شراکت</label><input id="ap-date" placeholder="۱۴۰۲/۰۱/۰۱"/></div>
       <div class="fg"><label>یادداشت</label><input id="ap-notes" placeholder="توضیحات اضافه..."/></div>
       <div class="ib info">💡 مجموع درصد همه شریکان باید ۱۰۰٪ شود</div>
@@ -5021,12 +5029,9 @@ async function openEditCashBalances(){
 async function saveCashBalances(){
   const msg=document.getElementById("cash-bal-msg");
   const btn=document.getElementById("cash-bal-btn");
-  const num=id=>+(document.getElementById(id)?.value||0)||0;
+  const num=id=>{let v=toEn((document.getElementById(id)?.value??"").toString()).replace(/[−–—]/g,"-").replace(/[,\u060C\u066C\s]/g,"").trim(); if(v===""||v==="-") return 0; if(v.endsWith("-")) v="-"+v.slice(0,-1); const n=Number(v); return Number.isFinite(n)?n:0;};
   const vals={afn:num("cb-afn"),usd:num("cb-usd"),pkr:num("cb-pkr"),irt:num("cb-irt")};
-  if(Object.values(vals).some(v=>v<0)){
-    if(msg) msg.innerHTML='<div class="ib err">موجودی منفی مجاز نیست</div>';
-    return;
-  }
+  // موجودی منفی مجاز است (پسمان) — هیچ‌جا روی صفر بسته نمی‌شود
   if(btn){btn.disabled=true;btn.textContent="در حال ذخیره...";}
   const base=await loadCashBase();
   const res=base.id
@@ -5053,27 +5058,88 @@ async function openEditUsdBalance(){ return openEditCashBalances(); }
 
 // ── EDIT PARTNER ──
 let _editPartnerId=null;
+const _epEl=id=>document.getElementById(id);
 async function openEditPartner(id){
   _editPartnerId=id;
-  const p=partners.find(x=>x.id===id);
-  if(!p) return;
-  document.getElementById("ep-name").value=p.name_fa||p.name||"";
-  document.getElementById("ep-phone").value=p.phone||"";
-  document.getElementById("ep-pct").value=p.ownership_percentage||"";
-  document.getElementById("ep-date").value=p.partnership_date||"";
-  document.getElementById("ep-notes").value=p.notes||"";
-  document.getElementById("ep-msg").innerHTML="";
+  // لیست شریکان در _partners نگهداری می‌شود؛ اگر خالی بود مستقیم از Supabase خوانده می‌شود
+  let p=(_partners||[]).find(x=>String(x.id)===String(id));
+  if(!p){
+    const rows=await sbGet("partners","?select=*&id=eq."+encodeURIComponent(id)+"&limit=1");
+    p=(rows||[])[0];
+  }
+  if(!p){
+    if(_epEl("ped-msg")) _epEl("ped-msg").innerHTML='<div class="ib err">شریک پیدا نشد — صفحه را دوباره بارگذاری کن</div>';
+    openModal("modalEditPartner");
+    return;
+  }
+  _epEl("ped-name").value=p.name_fa||p.name||"";
+  _epEl("ped-phone").value=p.phone||"";
+  _epEl("ped-pct").value=(p.ownership_percentage===null||p.ownership_percentage===undefined)?"":p.ownership_percentage;
+  _epEl("ped-date").value=p.partnership_date||"";
+  _epEl("ped-notes").value=p.notes||"";
+  _epEl("ped-msg").innerHTML="";
+  // سرمایه اولیه: اول از رکورد شریک، اگر ثبت نشده بود از جمع تراکنش‌های «سرمایه» شریک
+  let cap=(p.initial_capital===null||p.initial_capital===undefined)?null:+p.initial_capital;
+  let capUsd=(p.initial_capital_usd===null||p.initial_capital_usd===undefined)?null:+p.initial_capital_usd;
+  if(cap===null||capUsd===null){
+    try{
+      const txs=await sbGet("partner_transactions","?select=type,amount_afn,amount_usd&partner_id=eq."+encodeURIComponent(id))||[];
+      const capTxs=txs.filter(t=>t.type==="capital");
+      if(cap===null) cap=capTxs.reduce((a,r)=>a+(+r.amount_afn||0),0);
+      if(capUsd===null) capUsd=capTxs.reduce((a,r)=>a+(+r.amount_usd||0),0);
+    }catch(e){}
+  }
+  // مقدار منفی (پسمان) هم بدون تغییر نمایش داده می‌شود
+  _epEl("ped-capital").value=(cap===null||!Number.isFinite(cap))?0:cap;
+  _epEl("ped-capital-usd").value=(capUsd===null||!Number.isFinite(capUsd))?0:capUsd;
+  const btn=_epEl("ped-btn");
+  if(btn){btn.disabled=false;btn.textContent="ذخیره ✓";}
   openModal("modalEditPartner");
 }
+// تراکنش «سرمایه اولیه» را با مقدار جدید رکورد شریک همگام می‌کند (تا کارت شریک درست نمایش دهد)
+async function syncPartnerOpeningCapital(pid,name,capAfn,capUsd){
+  try{
+    const rows=await sbGet("partner_transactions","?select=id,description,amount_afn,amount_usd&partner_id=eq."+encodeURIComponent(pid)+"&type=eq.capital")||[];
+    const opening=rows.find(r=>(r.description||"").trim()==="سرمایه اولیه");
+    if(opening){
+      if((+opening.amount_afn||0)!==capAfn||(+opening.amount_usd||0)!==capUsd){
+        await sbPatch("partner_transactions",{amount_afn:capAfn,amount_usd:capUsd},"?id=eq."+encodeURIComponent(opening.id));
+      }
+    }else if(capAfn!==0||capUsd!==0){
+      await sbPost("partner_transactions",{partner_id:(Number.isFinite(+pid)?+pid:pid),partner_name:name,date:today(),type:"capital",amount_afn:capAfn,amount_usd:capUsd,description:"سرمایه اولیه"});
+    }
+  }catch(e){}
+}
 async function saveEditPartner(){
-  const name=document.getElementById("ep-name").value.trim();
+  const name=_epEl("ped-name").value.trim();
+  const msg=_epEl("ped-msg");
   if(!name){alert("نام را وارد کن");return;}
-  const btn=document.getElementById("ep-btn");
+  const pct=+(_epEl("ped-pct").value)||0;
+  if(pct<0||pct>100){if(msg) msg.innerHTML='<div class="ib err">درصد سهم باید بین ۰ تا ۱۰۰ باشد</div>';return;}
+  // سرمایه اولیه: مقدار منفی مجاز است (پسمان) — مثال: -1000
+  const capAfn=+(_epEl("ped-capital").value)||0;
+  const capUsd=+(_epEl("ped-capital-usd").value)||0;
+  const btn=_epEl("ped-btn");
   if(btn){btn.disabled=true;btn.textContent="در حال ذخیره...";}
-  const res=await sbPatch("partners",{name_fa:name,phone:document.getElementById("ep-phone").value,ownership_percentage:+(document.getElementById("ep-pct").value)||0,partnership_date:document.getElementById("ep-date").value,notes:document.getElementById("ep-notes").value,updated_at:new Date().toISOString()},`?id=eq.${_editPartnerId}`);
+  window._lastSBError=null;
+  const body={name_fa:name,phone:_epEl("ped-phone").value,ownership_percentage:pct,initial_capital:capAfn,initial_capital_usd:capUsd,partnership_date:_epEl("ped-date").value,notes:_epEl("ped-notes").value,updated_at:new Date().toISOString()};
+  const patchParams="?id=eq."+encodeURIComponent(_editPartnerId);
+  let res=await sbPatch("partners",body,patchParams);
+  // اگر ستون سرمایه دالری در دیتابیس قدیمی نبود، بدون آن دوباره ذخیره می‌شود
+  if(res===null&&/initial_capital|column|schema/i.test(window._lastSBError||"")){
+    const {initial_capital_usd,...legacyBody}=body;
+    window._lastSBError=null;
+    res=await sbPatch("partners",legacyBody,patchParams);
+  }
   if(btn){btn.disabled=false;btn.textContent="ذخیره ✓";}
-  if(res){document.getElementById("ep-msg").innerHTML='<div class="ib ok">✅ ذخیره شد!</div>';showSaved();setTimeout(()=>{closeModal("modalEditPartner");renderPartners();},800);}
-  else{document.getElementById("ep-msg").innerHTML='<div class="ib err">❌ خطا!</div>';}
+  if(res===null){
+    if(msg) msg.innerHTML='<div class="ib err" style="direction:ltr;text-align:left">❌ خطا: '+(window._lastSBError||"ذخیره نشد")+'</div>';
+    return;
+  }
+  await syncPartnerOpeningCapital(_editPartnerId,name,capAfn,capUsd);
+  if(msg) msg.innerHTML='<div class="ib ok">✅ ذخیره شد!</div>';
+  showSaved();
+  setTimeout(()=>{closeModal("modalEditPartner");renderPartners();},800);
 }
 
 // ── PERSON STATEMENT ──
@@ -10927,14 +10993,14 @@ async function renderPartners(){
         <div style="background:rgba(212,168,67,.08);border-radius:8px;padding:8px;text-align:center"><div style="font-size:9px;color:var(--t3)">مانده</div><div style="font-size:13px;font-weight:800;color:var(--gd)">${afn(cap+prof-draw)}</div></div>
         <div style="background:rgba(46,204,122,.08);border-radius:8px;padding:8px;text-align:center"><div style="font-size:9px;color:var(--t3)">سرمایه</div><div style="font-size:13px;font-weight:800;color:var(--gr)">${afn(cap)}</div></div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px"><button onclick="openPartnerTx(${p.id},'${p.name_fa||p.name||'—'}')" style="background:var(--g3);border:1px solid rgba(212,168,67,.3);color:var(--gd);border-radius:7px;padding:7px;cursor:pointer;font-size:11px;font-family:inherit">💳 ثبت تراکنش</button><button onclick="openEditPartner(${p.id})" style="background:var(--b3);border:1px solid rgba(91,138,245,.3);color:var(--bl);border-radius:7px;padding:7px 10px;cursor:pointer;font-size:13px;font-family:inherit">✏️</button><button onclick="deletePartner(${p.id})" title="حذف شریک" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:7px;padding:7px 10px;cursor:pointer;font-size:13px;font-family:inherit">🗑️</button></div>
+      <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px"><button onclick="openPartnerTx(${p.id},'${p.name_fa||p.name||'—'}')" style="background:var(--g3);border:1px solid rgba(212,168,67,.3);color:var(--gd);border-radius:7px;padding:7px;cursor:pointer;font-size:11px;font-family:inherit">💳 ثبت تراکنش</button><button onclick="openEditPartner('${p.id}')" title="ادیت شریک" style="background:var(--b3);border:1px solid rgba(91,138,245,.3);color:var(--bl);border-radius:7px;padding:7px 10px;cursor:pointer;font-size:13px;font-family:inherit">✏️</button><button onclick="deletePartner(${p.id})" title="حذف شریک" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:7px;padding:7px 10px;cursor:pointer;font-size:13px;font-family:inherit">🗑️</button></div>
     </div>`;
   }).join("");
   document.getElementById("prt-tbody").innerHTML=txs.length?txs.map((t,i)=>`<tr data-type="${t.type||''}">
     <td style="color:var(--t3)">${i+1}</td><td>${t.date||"—"}</td><td style="font-weight:700">${t.partner_name||"—"}</td>
     <td><span class="bb ${t.type==="capital"?"by2":t.type==="profit"?"bg2":"br2"}">${PTX_LABEL[t.type]||t.type}</span></td>
-    <td class="tdr" style="font-weight:700">${t.amount_afn>0?afn(t.amount_afn):"—"}</td>
-    <td class="tdr">${t.amount_usd>0?usd(t.amount_usd):"—"}</td>
+    <td class="tdr" style="font-weight:700">${(+t.amount_afn||0)!==0?afn(t.amount_afn):"—"}</td>
+    <td class="tdr">${(+t.amount_usd||0)!==0?usd(t.amount_usd):"—"}</td>
     <td style="color:var(--t2)">${t.description||"—"}</td>
     <td><button onclick="deleteRecord('partner_transactions',${t.id},'renderPartners')" style="${_editBtnStyle('rd')}">🗑️</button></td>
   </tr>`).join(""):'<tr><td colspan="8" style="text-align:center;padding:16px;color:var(--t3)">هنوز تراکنشی ثبت نشده</td></tr>';
@@ -10998,8 +11064,8 @@ async function saveAddPartner(){
   if(existPct+pct>100.01&&!confirm(`⚠️ مجموع سهام فعلی ${existPct}٪ است و با این شریک ${existPct+pct}٪ می‌شود (بیشتر از ۱۰۰٪).\nادامه بدهی؟`)) return;
   document.getElementById("ap-btn").disabled=true;
   const capAfn=+(document.getElementById("ap-capital").value)||0;const capUsd=+(document.getElementById("ap-capital-usd").value)||0;const res=await sbPost("partners",{name_fa:name,phone:document.getElementById("ap-phone").value,email_whatsapp:document.getElementById("ap-email").value,ownership_percentage:pct,initial_capital:capAfn,initial_capital_usd:capUsd,partnership_date:document.getElementById("ap-date").value||today(),notes:document.getElementById("ap-notes").value,is_active:true});
-  const cap=capAfn;
-  if(res&&cap>0) await sbPost("partner_transactions",{partner_id:res[0]?.id,partner_name:name,date:today(),type:"capital",amount_afn:cap,amount_usd:capUsd,description:"سرمایه اولیه"});
+  // سرمایه اولیه منفی هم ثبت می‌شود (پسمان) — فقط صفرِ کامل تراکنش نمی‌سازد
+  if(res&&(capAfn!==0||capUsd!==0)) await sbPost("partner_transactions",{partner_id:res[0]?.id,partner_name:name,date:today(),type:"capital",amount_afn:capAfn,amount_usd:capUsd,description:"سرمایه اولیه"});
   document.getElementById("ap-btn").disabled=false;
   if(res){document.getElementById("ap-msg").innerHTML='<div class="ib ok">✅ ثبت شد!</div>';showSaved();setTimeout(()=>{closeModal("modalAddPartner");renderPartners();},1000);}
   else document.getElementById("ap-msg").innerHTML='<div class="ib err">خطا!</div>';
