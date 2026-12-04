@@ -879,8 +879,8 @@ pre.sql-box{direction:ltr;text-align:left;background:#0b0a10;border:1px solid va
       <div class="card">
         <div class="ct">📦 خرید مواد | <span id="buy-count" style="color:var(--gd)">—</span></div>
         <div class="tw"><table>
-          <thead><tr><th>#</th><th>تاریخ</th><th>حواله</th><th>تامین‌کننده</th><th>جنس</th><th>مقدار</th><th>مبلغ($)</th><th>مبلغ(؋)</th><th>باقی($)</th><th>✏️</th></tr></thead>
-          <tbody id="buy-tbody"><tr><td colspan="10" style="text-align:center;padding:20px;color:var(--t3)"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
+          <thead><tr><th>#</th><th>تاریخ</th><th>حواله</th><th>تامین‌کننده</th><th>جنس</th><th>مقدار</th><th>مبلغ($)</th><th>مبلغ(؋)</th><th>باقی($)</th><th>باقی(؋)</th><th>✏️</th></tr></thead>
+          <tbody id="buy-tbody"><tr><td colspan="11" style="text-align:center;padding:20px;color:var(--t3)"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
         </table></div>
       </div>
     </div>
@@ -1130,6 +1130,12 @@ alter table production add column if not exists voucher_no  text;
 
 -- ۲) شماره حواله در جدول خرید
 alter table purchases add column if not exists voucher_no text;
+
+-- ارز خرید و مبلغ/باقی افغانی (خرید مستقیم افغانی بدون تبدیل به دالر)
+alter table purchases add column if not exists currency      text    default 'USD';
+alter table purchases add column if not exists total_afn     numeric default 0;
+alter table purchases add column if not exists remaining_afn numeric default 0;
+
 
 -- ۳) ایندکس برای جستجوی سریع حواله‌ها
 create index if not exists idx_production_voucher on production(voucher_no);
@@ -1770,7 +1776,7 @@ notify pgrst, 'reload schema';</pre>
             <option value="AFN">AFN — افغانی</option>
           </select>
         </div>
-        <div class="fg"><label>نرخ دالر (؋)</label><input type="number" inputmode="decimal" id="b-rate" oninput="calcBuy()" inputmode="decimal"/></div>
+        <div class="fg"><label>نرخ دالر (؋)</label><input type="number" inputmode="decimal" id="b-rate" oninput="calcBuy()" inputmode="decimal"/><div id="b-rate-hint" style="display:none;font-size:10px;color:var(--og);margin-top:4px">💡 خرید مستقیم افغانی: مبلغ دقیقاً به افغانی ثبت می‌شود و به دالر تبدیل نمی‌شود (نرخ فقط برای گزارش است)</div></div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 4px;flex-wrap:wrap;gap:4px">
         <div style="font-size:12px;font-weight:700;color:var(--gd)">📦 اقلام خرید</div>
@@ -2066,6 +2072,8 @@ notify pgrst, 'reload schema';</pre>
             style="width:100%;padding:9px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:9px;color:var(--tx);font-size:13px;font-family:inherit;outline:none">
             <option value="kg">کیلو</option>
             <option value="piece">دانه</option>
+            <option value="bundle">بسته</option>
+            <option value="liter">لیتر</option>
             <option value="meter">متر</option>
             <option value="yard">پا</option>
           </select>
@@ -2846,10 +2854,22 @@ notify pgrst, 'reload schema';</pre>
         <div class="fg"><label>تاریخ شراکت</label><input class="inp" id="ped-date" placeholder="1405/01/01"></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>سرمایه اولیه / افتتاحیه (؋)</label><input class="inp" id="ped-capital" type="number" inputmode="decimal" step="0.01" placeholder="0 یا -1000"></div>
-        <div class="fg"><label>سرمایه اولیه / افتتاحیه ($)</label><input class="inp" id="ped-capital-usd" type="number" inputmode="decimal" step="0.01" placeholder="0 یا -1000"></div>
+        <div class="fg"><label>سرمایه اولیه / افتتاحیه (؋)</label>
+          <input class="inp" id="ped-capital" type="text" inputmode="decimal" placeholder="0 یا -1000" oninput="normalizePartnerAmount(this)" style="direction:ltr;text-align:right">
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button type="button" onclick="setPartnerSign('ped-capital','pos')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(46,204,122,.35);background:rgba(46,204,122,.12);color:var(--gr);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">+ مثبت</button>
+            <button type="button" onclick="setPartnerSign('ped-capital','neg')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(240,82,82,.35);background:rgba(240,82,82,.12);color:var(--rd);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">- منفی / پسمان</button>
+          </div>
+        </div>
+        <div class="fg"><label>سرمایه اولیه / افتتاحیه ($)</label>
+          <input class="inp" id="ped-capital-usd" type="text" inputmode="decimal" placeholder="0 یا -1000" oninput="normalizePartnerAmount(this)" style="direction:ltr;text-align:right">
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button type="button" onclick="setPartnerSign('ped-capital-usd','pos')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(46,204,122,.35);background:rgba(46,204,122,.12);color:var(--gr);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">+ مثبت</button>
+            <button type="button" onclick="setPartnerSign('ped-capital-usd','neg')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(240,82,82,.35);background:rgba(240,82,82,.12);color:var(--rd);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">- منفی / پسمان</button>
+          </div>
+        </div>
       </div>
-      <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:10px">💡 سرمایه اولیه می‌تواند منفی باشد (پسمان) — مثال: <b>-1000</b></div>
+      <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:10px">💡 سرمایه اولیه می‌تواند منفی باشد (پسمان) — روی دکمه <b>- منفی / پسمان</b> بزن، بعد عدد را تایپ کن. مثال: <b>-1000</b></div>
       <div class="fg"><label>یادداشت</label><input class="inp" id="ped-notes" placeholder="..."></div>
     </div>
     <div class="modal-foot">
@@ -2873,11 +2893,23 @@ notify pgrst, 'reload schema';</pre>
       </div>
       <div class="fg"><label>ایمیل / واتساپ</label><input id="ap-email" placeholder="اختیاری..."/></div>
       <div class="row2">
-        <div class="fg"><label>درصد سهم (%)</label><input type="number" inputmode="decimal" id="ap-pct" min="0" max="100" step="0.1" placeholder="مثال: 25" inputmode="decimal"/></div>
-        <div class="fg"><label>سرمایه اولیه (؋)</label><input type="number" inputmode="decimal" id="ap-capital" step="0.01" placeholder="0 یا -1000"/></div>
+        <div class="fg"><label>درصد سهم (%)</label><input type="number" inputmode="decimal" id="ap-pct" min="0" max="100" step="0.1" placeholder="مثال: 25"/></div>
+        <div class="fg"><label>سرمایه اولیه (؋)</label>
+          <input type="text" inputmode="decimal" id="ap-capital" placeholder="0 یا -1000" oninput="normalizePartnerAmount(this)" style="direction:ltr;text-align:right"/>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button type="button" onclick="setPartnerSign('ap-capital','pos')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(46,204,122,.35);background:rgba(46,204,122,.12);color:var(--gr);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">+ مثبت</button>
+            <button type="button" onclick="setPartnerSign('ap-capital','neg')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(240,82,82,.35);background:rgba(240,82,82,.12);color:var(--rd);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">- منفی / پسمان</button>
+          </div>
+        </div>
       </div>
-      <div class="fg"><label>سرمایه اولیه ($)</label><input type="number" inputmode="decimal" id="ap-capital-usd" step="0.01" placeholder="0 یا -1000"/></div>
-      <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:9px">💡 سرمایه اولیه می‌تواند منفی باشد (پسمان) — مثال: <b>-1000</b></div>
+      <div class="fg"><label>سرمایه اولیه ($)</label>
+        <input type="text" inputmode="decimal" id="ap-capital-usd" placeholder="0 یا -1000" oninput="normalizePartnerAmount(this)" style="direction:ltr;text-align:right"/>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button type="button" onclick="setPartnerSign('ap-capital-usd','pos')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(46,204,122,.35);background:rgba(46,204,122,.12);color:var(--gr);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">+ مثبت</button>
+          <button type="button" onclick="setPartnerSign('ap-capital-usd','neg')" style="flex:1;padding:9px 4px;border-radius:9px;border:1px solid rgba(240,82,82,.35);background:rgba(240,82,82,.12);color:var(--rd);font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation">- منفی / پسمان</button>
+        </div>
+      </div>
+      <div class="ib info" style="font-size:10px;line-height:1.7;margin-bottom:9px">💡 سرمایه اولیه می‌تواند منفی باشد (پسمان) — روی دکمه <b>- منفی / پسمان</b> بزن، بعد عدد را تایپ کن. مثال: <b>-1000</b></div>
       <div class="fg"><label>تاریخ شراکت</label><input id="ap-date" placeholder="۱۴۰۲/۰۱/۰۱"/></div>
       <div class="fg"><label>یادداشت</label><input id="ap-notes" placeholder="توضیحات اضافه..."/></div>
       <div class="ib info">💡 مجموع درصد همه شریکان باید ۱۰۰٪ شود</div>
@@ -4764,25 +4796,43 @@ async function submitCollectOrder(){
 // ── BUY ──
 let allBuys=[];
 async function renderBuy(){
-  document.getElementById("buy-tbody").innerHTML='<tr><td colspan="10" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr>';
+  document.getElementById("buy-tbody").innerHTML='<tr><td colspan="11" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr>';
   allBuys=await sbGet("purchases","?order=id.desc")||[];
   document.getElementById("buy-count").textContent=allBuys.length+" رکورد";
   const tb=document.getElementById("buy-tbody");
-  if(!allBuys.length){tb.innerHTML='<tr><td colspan="10" style="text-align:center;color:var(--t3);padding:18px">هنوز خریدی ثبت نشده</td></tr>';return;}
-  tb.innerHTML=allBuys.map((b,i)=>`<tr>
+  if(!allBuys.length){tb.innerHTML='<tr><td colspan="11" style="text-align:center;color:var(--t3);padding:18px">هنوز خریدی ثبت نشده</td></tr>';return;}
+  tb.innerHTML=allBuys.map((b,i)=>{
+    const afnBuy=isAfnPurchase(b);
+    const totalAfn=+(b.total_afn||b.amount_afn||0);
+    const paidAfn=+(b.paid_afn||0);
+    const remAfn=b.remaining_afn!=null?+b.remaining_afn:+(totalAfn-paidAfn).toFixed(2);
+    const remUsd=+(b.remaining_usd||0);
+    return `<tr>
     <td style="color:var(--t3)">${i+1}</td><td>${b.date}</td>
     <td>${b.voucher_no?`<span class="bb btl" style="direction:ltr">${b.voucher_no}</span>`:'<span style="color:var(--t3)">—</span>'}</td>
     <td style="font-weight:700">${b.supplier_name}</td>
     <td><span class="bb btl">${b.material}</span></td>
-    <td style="color:var(--gd);font-weight:700">${b.kg} ${unitLabelFa(b.unit)}</td>
-    <td class="tdr" style="color:var(--bl);font-weight:700">${usd(b.amount_usd)}</td>
-    <td class="tdr">${afn(b.amount_afn)}</td>
-    <td>${+b.remaining_usd>0.01?`<span class="bb br2">${usd(b.remaining_usd)}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
+    <td style="color:var(--gd);font-weight:700">${b.kg} ${unitLabelFa(matDefaultUnit(b.material,b.unit))}</td>
+    <td class="tdr" style="color:var(--bl);font-weight:700">${afnBuy?'<span style="color:var(--t3)">—</span>':usd(b.amount_usd)}</td>
+    <td class="tdr">${afn(totalAfn)}</td>
+    <td>${afnBuy
+      ?'<span style="color:var(--t3)">—</span>'
+      :(remUsd>0.01?`<span class="bb br2">${usd(remUsd)}</span>`:'<span class="bb bg2">تسویه</span>')}</td>
+    <td>${afnBuy
+      ?(remAfn>0.01?`<span class="bb br2">${afn(remAfn)}</span>`:'<span class="bb bg2">تسویه</span>')
+      :'<span style="color:var(--t3)">—</span>'}</td>
     <td style="display:flex;gap:3px">
       <button onclick="openEditRecord('purchases',${b.id})" style="${_editBtnStyle('bl')}" title="ویرایش">✏️</button>
       <button onclick="deleteRecord('purchases',${b.id},'renderBuy')" style="${_editBtnStyle('rd')}" title="حذف">🗑️</button>
     </td>
-  </tr>`).join("");
+  </tr>`;}).join("");
+}
+
+// خرید مستقیم افغانی: currency=AFN یا مبلغ دالری صفر (در خرید افغانی هیچ دالری ذخیره نمی‌شود)
+function isAfnPurchase(b){
+  if(!b) return false;
+  if(String(b.currency||"").toUpperCase()==="AFN") return true;
+  return !(+(b.amount_usd||0)>0) && +(b.amount_afn||0)>0;
 }
 
 // ── PROD ──
@@ -5057,6 +5107,68 @@ async function saveCashBalances(){
 async function openEditUsdBalance(){ return openEditCashBalances(); }
 
 // ── EDIT PARTNER ──
+// ── سرمایه شریک: کمکی‌های ورودی موبایل (دکمه + / -) ──
+// ارقام فارسی/عربی را به لاتین تبدیل می‌کند
+function pnDigits(s){
+  return String(s??"")
+    .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776))
+    .replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632));
+}
+// ورودی مبلغ شریک را پاک‌سازی می‌کند: فقط رقم، یک نقطه و منهای ابتدای عدد
+function normalizePartnerAmount(el){
+  if(!el) return;
+  let v=pnDigits(el.value).replace(/[−–—]/g,"-").replace(/[^\d.\-]/g,"");
+  const neg=v.trim().startsWith("-");
+  v=v.replace(/-/g,"");
+  const parts=v.split(".");
+  v=parts.shift();
+  if(parts.length) v+="."+parts.join("");
+  if(neg) v="-"+v;
+  if(v!==el.value) el.value=v;
+}
+// دکمه [+ مثبت] / [- منفی / پسمان] — با یک لمس علامت ورودی عوض می‌شود
+function setPartnerSign(id,sign){
+  const el=document.getElementById(id);
+  if(!el) return;
+  normalizePartnerAmount(el);
+  let v=String(el.value||"").replace(/^-/,"");
+  el.value=(sign==="neg")?"-"+v:v;
+  el.focus();
+  try{ el.setSelectionRange(el.value.length,el.value.length); }catch(e){}
+}
+// پشتیبان سرمایه شریک در جدول settings — اگر ستون‌های سرمایه در partners نبود
+const PARTNER_CAP_SETTING="partner_capital_fallback";
+async function loadPartnerCapitalFallback(){
+  try{
+    const rows=await sbGet("settings","?select=key,value&key=eq."+PARTNER_CAP_SETTING)||[];
+    const val=rows[0]?.value;
+    return val?JSON.parse(val):{};
+  }catch(e){ return {}; }
+}
+async function savePartnerCapitalFallback(map){
+  try{ await upsertSetting(PARTNER_CAP_SETTING,JSON.stringify(map||{})); }catch(e){ console.warn("partner capital fallback:",e); }
+}
+async function persistPartnerCapitalFallback(pid,capAfn,capUsd){
+  if(pid===null||pid===undefined||pid==="") return;
+  const map=await loadPartnerCapitalFallback();
+  map[String(pid)]={afn:+capAfn||0,usd:+capUsd||0};
+  await savePartnerCapitalFallback(map);
+}
+// ذخیره امن رکورد شریک — اگر ستون سرمایه در دیتابیس قدیمی نبود، بقیه فیلدها ذخیره می‌شوند
+async function patchPartnerSafely(body,patchParams){
+  const tries=[body,{...body},{...body}];
+  delete tries[1].initial_capital_afn;
+  delete tries[2].initial_capital_afn;
+  delete tries[2].initial_capital_usd;
+  let res=null;
+  for(let i=0;i<tries.length;i++){
+    window._lastSBError=null;
+    res=await sbPatch("partners",tries[i],patchParams);
+    if(res!==null) return res;
+    if(!/initial_capital|column|schema|PGRST204|42703/i.test(window._lastSBError||"")) return null;
+  }
+  return null;
+}
 let _editPartnerId=null;
 const _epEl=id=>document.getElementById(id);
 async function openEditPartner(id){
@@ -5078,16 +5190,23 @@ async function openEditPartner(id){
   _epEl("ped-date").value=p.partnership_date||"";
   _epEl("ped-notes").value=p.notes||"";
   _epEl("ped-msg").innerHTML="";
-  // سرمایه اولیه: اول از رکورد شریک، اگر ثبت نشده بود از جمع تراکنش‌های «سرمایه» شریک
-  let cap=(p.initial_capital===null||p.initial_capital===undefined)?null:+p.initial_capital;
+  // سرمایه اولیه: اول از رکورد شریک (initial_capital_afn / initial_capital)، اگر ثبت نشده بود از جمع تراکنش‌های «سرمایه» شریک
+  const capRaw=(p.initial_capital_afn!==null&&p.initial_capital_afn!==undefined)?p.initial_capital_afn:p.initial_capital;
+  let cap=(capRaw===null||capRaw===undefined)?null:+capRaw;
   let capUsd=(p.initial_capital_usd===null||p.initial_capital_usd===undefined)?null:+p.initial_capital_usd;
   if(cap===null||capUsd===null){
     try{
       const txs=await sbGet("partner_transactions","?select=type,amount_afn,amount_usd&partner_id=eq."+encodeURIComponent(id))||[];
       const capTxs=txs.filter(t=>t.type==="capital");
-      if(cap===null) cap=capTxs.reduce((a,r)=>a+(+r.amount_afn||0),0);
-      if(capUsd===null) capUsd=capTxs.reduce((a,r)=>a+(+r.amount_usd||0),0);
+      if(cap===null&&capTxs.length) cap=capTxs.reduce((a,r)=>a+(+r.amount_afn||0),0);
+      if(capUsd===null&&capTxs.length) capUsd=capTxs.reduce((a,r)=>a+(+r.amount_usd||0),0);
     }catch(e){}
+  }
+  // اگر ستون‌های سرمایه در دیتابیس نبود، از پشتیبان settings خوانده می‌شود
+  if(cap===null||capUsd===null){
+    const fb=(await loadPartnerCapitalFallback())[String(id)]||{};
+    if(cap===null) cap=+fb.afn||0;
+    if(capUsd===null) capUsd=+fb.usd||0;
   }
   // مقدار منفی (پسمان) هم بدون تغییر نمایش داده می‌شود
   _epEl("ped-capital").value=(cap===null||!Number.isFinite(cap))?0:cap;
@@ -5117,27 +5236,25 @@ async function saveEditPartner(){
   const pct=+(_epEl("ped-pct").value)||0;
   if(pct<0||pct>100){if(msg) msg.innerHTML='<div class="ib err">درصد سهم باید بین ۰ تا ۱۰۰ باشد</div>';return;}
   // سرمایه اولیه: مقدار منفی مجاز است (پسمان) — مثال: -1000
-  const capAfn=+(_epEl("ped-capital").value)||0;
-  const capUsd=+(_epEl("ped-capital-usd").value)||0;
+  const capEl=_epEl("ped-capital"), capUsdEl=_epEl("ped-capital-usd");
+  if(capEl) normalizePartnerAmount(capEl);
+  if(capUsdEl) normalizePartnerAmount(capUsdEl);
+  const capAfn=+(capEl?.value)||0;
+  const capUsd=+(capUsdEl?.value)||0;
   const btn=_epEl("ped-btn");
   if(btn){btn.disabled=true;btn.textContent="در حال ذخیره...";}
   window._lastSBError=null;
-  const body={name_fa:name,phone:_epEl("ped-phone").value,ownership_percentage:pct,initial_capital:capAfn,initial_capital_usd:capUsd,partnership_date:_epEl("ped-date").value,notes:_epEl("ped-notes").value,updated_at:new Date().toISOString()};
+  const body={name_fa:name,phone:_epEl("ped-phone").value,ownership_percentage:pct,initial_capital:capAfn,initial_capital_afn:capAfn,initial_capital_usd:capUsd,partnership_date:_epEl("ped-date").value,notes:_epEl("ped-notes").value,updated_at:new Date().toISOString()};
   const patchParams="?id=eq."+encodeURIComponent(_editPartnerId);
-  let res=await sbPatch("partners",body,patchParams);
-  // اگر ستون سرمایه دالری در دیتابیس قدیمی نبود، بدون آن دوباره ذخیره می‌شود
-  if(res===null&&/initial_capital|column|schema/i.test(window._lastSBError||"")){
-    const {initial_capital_usd,...legacyBody}=body;
-    window._lastSBError=null;
-    res=await sbPatch("partners",legacyBody,patchParams);
-  }
+  let res=await patchPartnerSafely(body,patchParams);
   if(btn){btn.disabled=false;btn.textContent="ذخیره ✓";}
   if(res===null){
     if(msg) msg.innerHTML='<div class="ib err" style="direction:ltr;text-align:left">❌ خطا: '+(window._lastSBError||"ذخیره نشد")+'</div>';
     return;
   }
+  await persistPartnerCapitalFallback(_editPartnerId,capAfn,capUsd);
   await syncPartnerOpeningCapital(_editPartnerId,name,capAfn,capUsd);
-  if(msg) msg.innerHTML='<div class="ib ok">✅ ذخیره شد!</div>';
+  if(msg) msg.innerHTML='<div class="ib ok">✅ ذخیره شد! سرمایه: '+afn(capAfn)+' + '+usd(capUsd)+'</div>';
   showSaved();
   setTimeout(()=>{closeModal("modalEditPartner");renderPartners();},800);
 }
@@ -6551,18 +6668,43 @@ function buyMatOptions(selected){
   return buyMatList().map(m=>`<option value="${escHTML(m)}"${m===selected?" selected":""}>${escHTML(m)}</option>`).join("");
 }
 // برچسب فارسی واحدها — منبع واحد برای همه فرم‌ها (خرید / تولید / انبار)
-const UNIT_LABELS={kg:"کیلو",piece:"دانه",meter:"متر",yard:"پا"};
-const UNIT_STEPS={kg:"0.1",piece:"1",meter:"0.1",yard:"0.1"};
-// کلید واحد را نرمال می‌کند: «Piece» / « piece » → «piece» — مقدار ناشناخته → «» (خالی)
+const UNIT_LABELS={kg:"کیلو",piece:"دانه",bundle:"بسته",liter:"لیتر",meter:"متر",yard:"پا"};
+const UNIT_STEPS={kg:"0.1",piece:"1",bundle:"1",liter:"0.1",meter:"0.1",yard:"0.1"};
+// نام فارسی/انگلیسی واحد → کلید استاندارد
+const UNIT_ALIASES={
+  "کیلو":"kg","کیلوگرام":"kg","کیلوگرم":"kg","kg":"kg","kgs":"kg","kilogram":"kg",
+  "دانه":"piece","عدد":"piece","piece":"piece","pcs":"piece","pc":"piece","unit":"piece",
+  "بسته":"bundle","پاکت":"bundle","bundle":"bundle","pack":"bundle","packet":"bundle",
+  "لیتر":"liter","لیتره":"liter","liter":"liter","litre":"liter","ltr":"liter",
+  "متر":"meter","meter":"meter","mtr":"meter",
+  "پا":"yard","یارد":"yard","yard":"yard"
+};
+// کلید واحد را نرمال می‌کند: «Piece» / « piece » / «دانه» → «piece» — مقدار ناشناخته → «» (خالی)
 function normalizeUnitKey(unit){
   const u=String(unit??"").trim().toLowerCase();
-  return Object.prototype.hasOwnProperty.call(UNIT_LABELS,u)?u:"";
+  if(Object.prototype.hasOwnProperty.call(UNIT_LABELS,u)) return u;
+  return UNIT_ALIASES[u]||"";
 }
 function unitLabelFa(unit){return UNIT_LABELS[normalizeUnitKey(unit)]||UNIT_LABELS.kg;}
 function isKnownUnit(unit){return Object.prototype.hasOwnProperty.call(UNIT_LABELS,unit);}
-// واحد هر ماده از جدول mat_stock گرفته می‌شود (کیلو / دانه / متر / پا)
+// واحد پیش‌فرض هر ماده وقتی در انبار واحد ثبت نشده باشد
+// کارتن/بکل/نگینه/لیبل → دانه ، بسته/پاکت → بسته ، لیتر/روغن → لیتر ، متر → متر ، در غیر این صورت کیلو
+const PIECE_MAT_KEYWORDS=["کارتن","بکل","نگینه","لیبل","جعبه","تسمه","دانه"];
+function matDefaultUnit(mat,savedUnit){
+  const name=String(mat||"");
+  const u=normalizeUnitKey(savedUnit);
+  const looksPiece=PIECE_MAT_KEYWORDS.some(k=>name.includes(k));
+  // واحد ثبت‌شده در انبار معتبر است — تنها استثنا: «کیلو»ی پیش‌فرض برای اجناس دانه‌ای → دانه
+  if(u&&!(u==="kg"&&looksPiece)) return u;
+  if(looksPiece) return "piece";
+  if(/بسته|پاکت/.test(name)) return "bundle";
+  if(/لیتر|روغن/.test(name)) return "liter";
+  if(/متر/.test(name)) return "meter";
+  return "kg";
+}
+// واحد هر ماده از جدول mat_stock گرفته می‌شود (کیلو / دانه / بسته / لیتر / متر / پا)
 function buyItemUnit(mat){
-  return normalizeUnitKey(S.stockMap[mat]?.unit)||"kg";
+  return matDefaultUnit(mat,S.stockMap[mat]?.unit);
 }
 function buyCurrencyRate(){
   const rate=+(document.getElementById("b-rate")?.value)||+S.usdRate||68;
@@ -6672,25 +6814,31 @@ function updateBuyItemPrices(){
 function onBuyCurrencyChange(){
   renderBuyItems();
   calcBuy();
+  // راهنمای خرید افغانی فقط در حالت AFN دیده می‌شود
+  const hint=document.getElementById("b-rate-hint");
+  if(hint) hint.style.display=(document.getElementById("b-currency")?.value==="AFN")?"":"none";
 }
 function calcBuy(){
   const currency=document.getElementById("b-currency")?.value==="AFN"?"AFN":"USD";
   const rate=buyCurrencyRate();
   const totalNative=_buyItems.reduce((a,it)=>a+(+it.amount||0),0);
   const totals=buyConvertAmount(totalNative,currency,rate);
-  const totalAfn=totals.amountAfn;
+  // در خرید افغانی، مبلغ دقیقاً همان افغانی واردشده است — هیچ تبدیل دالری انجام نمی‌شود
+  const totalAfn=currency==="AFN"?+totalNative.toFixed(2):totals.amountAfn;
   const totalUsd=totals.amountUsd;
   const totalKg=_buyItems.reduce((a,it)=>a+(+it.kg||0),0);
   const paid=+(document.getElementById("b-paid")?.value)||0;
-  const remUSD=totalUsd-paid/rate;
   const afnEl=document.getElementById("b-afn-total");
   const usdEl=document.getElementById("b-usd-total");
   const upmEl=document.getElementById("b-upm");
   const remEl=document.getElementById("b-rem");
   if(afnEl) afnEl.textContent=afn(totalAfn);
-  if(usdEl) usdEl.textContent=usd(totalUsd);
+  if(usdEl) usdEl.textContent=currency==="AFN"?"—":usd(totalUsd);
   if(upmEl) upmEl.textContent=totalKg>0?afn(totalAfn/totalKg):"—";
-  if(remEl) remEl.textContent=`⚡ میانگین متحرک اتومات آپدیت | باقی: ${usd(remUSD)}`;
+  if(remEl){
+    const remNative=currency==="AFN"?(totalAfn-paid):(totalUsd-paid/rate);
+    remEl.textContent=`⚡ میانگین متحرک اتومات آپدیت | باقی: ${currency==="AFN"?afn(remNative):usd(remNative)}`;
+  }
   updateBuyItemPrices();
 }
 // شناسه عددی تامین‌کننده برای ستون integer جدول purchases
@@ -6703,12 +6851,12 @@ function supplierIdToInt(raw){
   return digits?parseInt(digits,10):null;
 }
 // میانگین متحرک ماده در mat_stock (PATCH و اگر رکورد نبود POST)
-// واحدهای kg / piece / meter هر سه یکسان مدیریت می‌شوند
+// واحدهای kg / piece / bundle / liter / meter / yard همه یکسان مدیریت می‌شوند
 async function buyApplyStock(mat,kg,unitCostAfn,unit){
   if(!mat||!(+kg>0)) return true;
-  const cur=S.stockMap[mat]||{kg:0,avgCost:0,val:0,unit:isKnownUnit(unit)?unit:"kg"};
-  // واحد معتبر (kg/piece/meter) حفظ می‌شود؛ در غیر این صورت واحد قبلی ماده
-  const stockUnit=isKnownUnit(unit)?unit:(isKnownUnit(cur.unit)?cur.unit:"kg");
+  const cur=S.stockMap[mat]||{kg:0,avgCost:0,val:0,unit:""};
+  // واحد معتبر (kg/piece/bundle/liter/meter/yard) حفظ می‌شود؛ در غیر این صورت واحد قبلی یا واحد پیش‌فرض ماده
+  const stockUnit=isKnownUnit(unit)?unit:(isKnownUnit(cur.unit)?cur.unit:matDefaultUnit(mat));
   const curKg=+cur.kg||0,curAvg=+cur.avgCost||0;
   const newKg=curKg+(+kg);
   const newVal=curKg*curAvg+(+kg)*(+unitCostAfn||0);
@@ -6736,6 +6884,19 @@ async function buyApplySupplierBalance(sidRaw,sn,newBal){
   S.suppMap[sidRaw]={name:sn||cur.name||"",bal:body.balance_usd,balAfn:+cur.balAfn||0};
   return true;
 }
+// بدهی افغانی تامین‌کننده — بدهی دالری دست‌نخورده می‌ماند (خرید مستقیم افغانی)
+async function buyApplySupplierBalanceAfn(sidRaw,sn,newBalAfn){
+  const cur=S.suppMap[sidRaw]||S.suppMap[String(supplierIdToInt(sidRaw))]||{bal:0,balAfn:0};
+  const body={balance_afn:+(+newBalAfn||0).toFixed(2),updated_at:new Date().toISOString()};
+  const res=await sbPatch("supplier_balances",body,`?supplier_id=eq.${encodeURIComponent(sidRaw)}`);
+  if(res===null) return false;
+  if(Array.isArray(res)&&res.length===0){
+    const ins=await sbPost("supplier_balances",{supplier_id:sidRaw,supplier_name:sn||cur.name||"",balance_usd:+cur.bal||0,...body});
+    if(ins===null) return false;
+  }
+  S.suppMap[sidRaw]={name:sn||cur.name||"",bal:+cur.bal||0,balAfn:body.balance_afn};
+  return true;
+}
 async function submitBuy(){
   const msg=document.getElementById("buy-msg");
   const buyBtn=document.getElementById("buy-btn");
@@ -6755,14 +6916,15 @@ async function submitBuy(){
   if(bad.length){msg.innerHTML='<div class="ib err">در هر قلم، مقدار و مبلغ باید بیشتر از صفر باشد</div>';return;}
   if(!(rate>0)){msg.innerHTML='<div class="ib err">نرخ دالر معتبر نیست</div>';return;}
 
-  // هر قلم: محاسبه مبلغ به دالر/افغانی بر اساس واحد پول انتخاب‌شده
-  // اگر AFN انتخاب شده باشد: amount_afn = مبلغ واردشده و amount_usd = مبلغ / نرخ دالر
+  // هر قلم: در خرید افغانی مبلغ دقیقاً همان افغانی واردشده است (هیچ تبدیل دالری نمی‌شود)
   const items=filled.map(it=>{
     const kg=+it.kg||0;
-    const {amountUsd,amountAfn}=buyConvertAmount(it.amount,currency,rate);
+    const conv=buyConvertAmount(it.amount,currency,rate);
+    const amountAfn=currency==="AFN"?+((+it.amount||0).toFixed(2)):conv.amountAfn;
+    const amountUsd=currency==="AFN"?0:conv.amountUsd;
     return {
       material:it.material,
-      // kg / piece / meter — همان واحدی که در mat_stock ثبت شده
+      // kg / piece / bundle / liter / meter — همان واحدی که در mat_stock ثبت شده
       unit:isKnownUnit(it.unit)?it.unit:buyItemUnit(it.material),
       kg,amountUsd,amountAfn,
       costPerKg:kg>0?+(amountAfn/kg).toFixed(2):0
@@ -6777,7 +6939,9 @@ async function submitBuy(){
       :+(totalAfn>0?pAfn*r.amountAfn/totalAfn:0).toFixed(2);
     distributed=+(distributed+rowPaid).toFixed(2);
     r.paidAfn=rowPaid;
-    r.remainingUsd=+(r.amountUsd-rowPaid/rate).toFixed(2);
+    // باقی بدهی: افغانی مستقیم یا دالری بر اساس نرخ
+    r.remainingAfn=+(r.amountAfn-rowPaid).toFixed(2);
+    r.remainingUsd=currency==="AFN"?0:+(r.amountUsd-rowPaid/rate).toFixed(2);
   });
 
   buyBtn.disabled=true;buyBtn.textContent="در حال ذخیره...";
@@ -6788,14 +6952,24 @@ async function submitBuy(){
     ||await suggestVoucherNo("purchases","VCH-PUR");
   const hasVoucherCol=await tableHasColumn("purchases","voucher_no");
   const voucherFields=hasVoucherCol?{voucher_no:voucher}:{};
+  // ستون‌های ارز و مانده افغانی (اختیاری) — اگر در دیتابیس نبودند، بقیه خرید سالم ذخیره می‌شود
+  const hasCurrencyCol=await tableHasColumn("purchases","currency");
+  const hasTotalAfnCol=await tableHasColumn("purchases","total_afn");
+  const hasRemainingAfnCol=await tableHasColumn("purchases","remaining_afn");
+  const currencyFields={};
+  if(hasCurrencyCol) currencyFields.currency=currency;
+  if(hasTotalAfnCol) currencyFields.total_afn=0;
+  if(hasRemainingAfnCol) currencyFields.remaining_afn=0;
 
   const date=document.getElementById("b-date").value;
   const bill=document.getElementById("b-bill").value;
   let savedCount=0,postFailed=0,stockFailed=0,balFailed=0;
   let supplierBal=+(S.suppMap[sidRaw]?.bal??S.suppMap[sid]?.bal??0);
+  let supplierBalAfn=+(S.suppMap[sidRaw]?.balAfn??S.suppMap[sid]?.balAfn??0);
 
   // هر قلم یک ردیف purchases می‌شود — همه با یک شماره بل/حواله
   for(const r of items){
+    const rowFields={...(hasTotalAfnCol?{total_afn:r.amountAfn}:{}),...(hasRemainingAfnCol?{remaining_afn:r.remainingAfn}:{})};
     const res=await sbPost("purchases",{
       date,purchase_date:date,
       supplier_id:sid,supplier_name:sn,
@@ -6808,15 +6982,21 @@ async function submitBuy(){
       paid_afn:r.paidAfn,
       remaining_usd:r.remainingUsd,
       cost_per_kg:r.costPerKg,
+      ...currencyFields,...rowFields,
       ...voucherFields
     });
     if(!res){r.failed=true;postFailed++;continue;}
     savedCount++;
     // میانگین متحرک انبار برای هر قلم
     if(!(await buyApplyStock(r.material,r.kg,r.costPerKg,r.unit))) stockFailed++;
-    // بدهی تامین‌کننده برای هر قلم
-    supplierBal=+(supplierBal+r.remainingUsd).toFixed(2);
-    if(!(await buyApplySupplierBalance(sidRaw,sn,supplierBal))) balFailed++;
+    // بدهی تامین‌کننده برای هر قلم — افغانی جدا، دالری جدا
+    if(currency==="AFN"){
+      supplierBalAfn=+(supplierBalAfn+r.remainingAfn).toFixed(2);
+      if(!(await buyApplySupplierBalanceAfn(sidRaw,sn,supplierBalAfn))) balFailed++;
+    }else{
+      supplierBal=+(supplierBal+r.remainingUsd).toFixed(2);
+      if(!(await buyApplySupplierBalance(sidRaw,sn,supplierBal))) balFailed++;
+    }
   }
 
   await refreshStockMap();await refreshSuppMap();
@@ -6843,8 +7023,13 @@ async function submitBuy(){
   if(postFailed) warn.push(`${postFailed} قلم ذخیره نشد`);
   if(stockFailed) warn.push(`موجودی ${stockFailed} ماده آپدیت نشد`);
   if(balFailed) warn.push("بدهی تامین‌کننده کامل آپدیت نشد");
-  msg.innerHTML=`<div class="ib ok">✅ ${savedCount} قلم خرید ذخیره شد! | حواله: ${escHTML(voucher)} | جمع: ${afn(totalAfn)}</div>`+
-    (hasVoucherCol?"":'<div class="ib warn">⚠️ ستون <b>voucher_no</b> در جدول purchases نیست — حواله ذخیره نشد. SQL راهنما در صفحه انبار موجود است.</div>')+
+  const missCols=[];
+  if(!hasCurrencyCol) missCols.push("currency");
+  if(!hasTotalAfnCol) missCols.push("total_afn");
+  if(!hasRemainingAfnCol) missCols.push("remaining_afn");
+  msg.innerHTML=`<div class="ib ok">✅ ${savedCount} قلم خرید (${currency==="AFN"?"افغانی ؋":"دالر $"} ) ذخیره شد! | حواله: ${escHTML(voucher)} | جمع: ${afn(totalAfn)}</div>`+
+    (hasVoucherCol ? "" : '<div class="ib warn">⚠️ ستون <b>voucher_no</b> در جدول purchases نیست — حواله ذخیره نشد. SQL راهنما در صفحه انبار موجود است.</div>')+
+    (missCols.length?`<div class="ib warn">⚠️ ستون‌های <b>${missCols.join(" / ")}</b> در جدول purchases نیستند — مبلغ افغانی در همین ستون‌های فعلی (amount_afn / paid_afn) ذخیره شد. SQL راهنما در صفحه انبار موجود است.</div>`:"")+
     (warn.length?`<div class="ib warn">⚠️ ${warn.join(" — ")}</div>`:"");
   showSaved();
   renderBuy();
@@ -6884,14 +7069,14 @@ function prodMatOptions(kind,selected){
   });
   return ordered.map(m=>{
     const st=S.stockMap[m]||{kg:0,avgCost:0};
-    const uLbl=unitLabelFa(st.unit);
+    const uLbl=unitLabelFa(prodMatUnit(m));
     return `<option value="${m}"${m===selected?" selected":""}>${m} — ${(+st.kg||0).toFixed(2)} ${uLbl} | ${afn(st.avgCost)}/${uLbl}</option>`;
   }).join("");
 }
 // واحد نمایشی هر ماده در فرم تولید — از S.stockMap خوانده می‌شود
-// piece → دانه ، meter → متر ، yard → پا ، در غیر این صورت → کیلو
+// piece → دانه ، bundle → بسته ، liter → لیتر ، meter → متر ، yard → پا ، در غیر این صورت → کیلو
 function prodMatUnit(mat){
-  return normalizeUnitKey(S.stockMap?.[mat]?.unit)||"kg";
+  return matDefaultUnit(mat,S.stockMap?.[mat]?.unit);
 }
 function prodMatUnitLabel(mat){return unitLabelFa(prodMatUnit(mat));}
 function renderProdMats(){
@@ -9413,15 +9598,19 @@ async function runReport(type){
     </div>
     <div class="ib info" style="margin-bottom:10px">جمع ارزش موجودی: <strong style="color:var(--gd)">${afn(total)}</strong></div>
     <div class="tw"><table>
-      <thead><tr><th>#</th><th>ماده خام</th><th>موجودی (کیلو)</th><th>Avg Cost (؋/کیلو)</th><th>ارزش کل</th><th>وضعیت</th></tr></thead>
-      <tbody>${arr.map((r,i)=>`<tr>
+      <thead><tr><th>#</th><th>ماده خام</th><th>موجودی</th><th>Avg Cost (؋/واحد)</th><th>ارزش کل</th><th>وضعیت</th></tr></thead>
+      <tbody>${arr.map((r,i)=>{
+        const uLbl=unitLabelFa(matDefaultUnit(r.mat,S.stockMap?.[r.mat]?.unit));
+        const isCount=normalizeUnitKey(matDefaultUnit(r.mat,S.stockMap?.[r.mat]?.unit))==='piece'||normalizeUnitKey(matDefaultUnit(r.mat,S.stockMap?.[r.mat]?.unit))==='bundle';
+        const qty=isCount?Math.round(r.kg||0):(r.kg||0).toFixed(2);
+        return `<tr>
         <td style="color:var(--t3)">${i+1}</td>
         <td style="font-weight:700">${r.mat}</td>
-        <td style="color:${r.kg<=0?"var(--rd)":r.kg<5?"var(--og)":"var(--gr)"};font-weight:700">${r.kg.toFixed(2)}</td>
+        <td style="color:${r.kg<=0?"var(--rd)":r.kg<5?"var(--og)":"var(--gr)"};font-weight:700">${qty} ${uLbl}</td>
         <td class="tdr" style="color:var(--tl)">${afn(r.avg)}</td>
         <td class="tdr" style="font-weight:700">${afn(r.val)}</td>
         <td>${r.kg<=0?'<span class="bb br2">🔴 ندارد</span>':r.kg<5?'<span class="bb bog">🟡 کم</span>':'<span class="bb bg2">🟢 کافی</span>'}</td>
-      </tr>`).join("")}</tbody>
+      </tr>`;}).join("")}</tbody>
     </table></div>`;
   }
 
@@ -9496,16 +9685,16 @@ async function runReport(type){
     _lastRptData=rows;
     out.innerHTML=`<div class="ct" style="margin-bottom:10px">🏭 لجر کامل تامین‌کنندگان</div>
     <div class="tw"><table>
-      <thead><tr><th>تاریخ</th><th>تامین‌کننده</th><th>ماده</th><th>مقدار</th><th>مبلغ ($)</th><th>مبلغ (؋)</th><th>پرداختی</th><th>باقی ($)</th></tr></thead>
+      <thead><tr><th>تاریخ</th><th>تامین‌کننده</th><th>ماده</th><th>مقدار</th><th>مبلغ ($)</th><th>مبلغ (؋)</th><th>پرداختی</th><th>باقی (؋ یا $)</th></tr></thead>
       <tbody>${rows.map(r=>`<tr>
         <td>${r.date||"—"}</td>
         <td style="font-weight:700">${r.supplier_name}</td>
         <td><span class="bb btl">${r.material}</span></td>
         <td style="color:var(--gd)">${r.kg}</td>
-        <td class="tdr" style="color:var(--bl)">${usd(r.amount_usd)}</td>
+        <td class="tdr" style="color:var(--bl)">${r.amount_usd>0?usd(r.amount_usd):'<span style="color:var(--t3)">—</span>'}</td>
         <td class="tdr">${afn(r.amount_afn)}</td>
         <td class="tdr" style="color:var(--gr)">${afn(r.paid_afn)}</td>
-        <td class="tdr" style="color:${+r.remaining_usd>0.01?"var(--rd)":"var(--gr)"}">${usd(r.remaining_usd)}</td>
+        <td class="tdr" style="color:${(isAfnPurchase(r)?((+r.amount_afn||0)-(+r.paid_afn||0)):+r.remaining_usd)>0.01?"var(--rd)":"var(--gr)"}">${isAfnPurchase(r)?afn((+r.amount_afn||0)-(+r.paid_afn||0)):usd(r.remaining_usd)}</td>
       </tr>`).join("")}</tbody>
     </table></div>`;
   }
@@ -9944,14 +10133,15 @@ async function renderStock(){
   window._allStockMats=allStockMats;
   document.getElementById('stock-tbody').innerHTML=allStockMats.map((m,i)=>{
     const st=S.stockMap[m]||{kg:0,avgCost:0,unit:'kg'};
-    const isPiece=normalizeUnitKey(st.unit)==='piece';
-    const unitLbl=unitLabelFa(st.unit);
+    const uKey=matDefaultUnit(m,st.unit);
+    const isPiece=(uKey==='piece'||uKey==='bundle');
+    const unitLbl=unitLabelFa(uKey);
     const threshold=isPiece?10:5;
     const qty=isPiece?Math.round(+st.kg||0):(+st.kg||0).toFixed(2);
     const sta=st.kg<=0?'🔴 ندارد':st.kg<threshold?'🟡 کم':'🟢 کافی';
     return`<tr id="stock-row-${i}"><td style="color:var(--t3)">${i+1}</td><td style="font-weight:700">${m}</td>
     <td style="font-weight:800;color:${st.kg<=0?'var(--rd)':st.kg<threshold?'var(--gd)':'var(--tx)'}">${qty} ${unitLbl}</td>
-    <td class="tdr" style="color:var(--tl);font-weight:700">${afn(st.avgCost,st.avgCost>0&&st.avgCost<100?2:0)}</td>
+    <td class="tdr" style="color:var(--tl);font-weight:700">${afn(st.avgCost,st.avgCost>0&&st.avgCost<100?2:0)}/${unitLbl}</td>
     <td class="tdr" style="font-weight:700">${afn(st.kg*st.avgCost)}</td>
     <td style="display:flex;align-items:center;gap:6px">${sta}
       <button onclick="window._delStock(${i})" style="background:transparent;border:none;color:var(--rd);font-size:14px;cursor:pointer;padding:2px 4px;opacity:0.7" title="حذف">🗑️</button>
@@ -9978,7 +10168,7 @@ function renderEditStockList(MATS_LIST,allMats,stockMap){
     const r=stockMap[mat]||{material:mat,total_kg:0,avg_cost:0,unit:'kg'};
     const key='idx'+idx;
     const isExtra=!MATS_LIST.includes(mat);
-    const unit=normalizeUnitKey(r.unit)||'kg';
+    const unit=matDefaultUnit(mat,r.unit);
     const unitLabel=unitLabelFa(unit);
     const costLabel=`قیمت/${unitLabel} (؋)`;
     return`<div id="row_${key}" style="margin-bottom:10px;padding:10px;background:var(--b3);border-radius:8px;border:1px solid var(--bd)">
@@ -9994,6 +10184,8 @@ function renderEditStockList(MATS_LIST,allMats,stockMap){
             style="padding:6px 8px;background:var(--b4);border:1px solid var(--bd2);border-radius:6px;color:var(--tx);font-size:12px;font-family:inherit">
             <option value="kg" ${unit==='kg'?'selected':''}>کیلو</option>
             <option value="piece" ${unit==='piece'?'selected':''}>دانه</option>
+            <option value="bundle" ${unit==='bundle'?'selected':''}>بسته</option>
+            <option value="liter" ${unit==='liter'?'selected':''}>لیتر</option>
             <option value="meter" ${unit==='meter'?'selected':''}>متر</option>
             <option value="yard" ${unit==='yard'?'selected':''}>پا</option>
           </select>
@@ -10428,8 +10620,15 @@ async function _planCascade(table,row){
   }
   else if(table==="purchases"){
     if((+row.kg||0)>0&&row.material) plan.push({kind:"unbuy",mat:row.material,kg:+row.kg,label:`${row.kg} واحد «${row.material}» از انبار مواد کسر میشود`});
+    // خرید مستقیم افغانی: بدهی افغانی تأمین‌کننده کاهش می‌یابد (دالری دست‌نخورده می‌ماند)
+    if(isAfnPurchase(row)){
+      const remAfn=row.remaining_afn!=null?+row.remaining_afn:Math.max(0,(+row.amount_afn||0)-(+row.paid_afn||0));
+      if(remAfn>0) plan.push({kind:"suppminusafn",sid:row.supplier_id,sname:row.supplier_name,amt:remAfn,
+        label:`بدهی افغانی تأمین‌کننده «${row.supplier_name||"-"}» ${afn(remAfn)} کاهش می‌یابد`});
+    }
+
     const rem=+(row.remaining_usd||0);
-    if(rem>0) plan.push({kind:"suppminus",sid:row.supplier_id,sname:row.supplier_name,amt:rem,label:`بدهی تامینکننده «${row.supplier_name||"—"}» ${usd(rem)} کاهش مییابد`});
+    if(rem>0&&!isAfnPurchase(row)) plan.push({kind:"suppminus",sid:row.supplier_id,sname:row.supplier_name,amt:rem,label:`بدهی تامینکننده «${row.supplier_name||"—"}» ${usd(rem)} کاهش مییابد`});
   }
   else if(table==="production"){
     const net=Math.max(0,(+row.dozen||0)-(+(row.scrap_dozen||0)||0));
@@ -10493,6 +10692,10 @@ async function _applyCascade(plan){
       else if(p.kind==="suppminus"){
         const cur=S.suppMap[p.sid]||S.suppMap[String(p.sid)]||{bal:0,balAfn:0};
         await saveSuppBalance(p.sid,p.sname,Math.max(0,(+cur.bal||0)-p.amt),(+cur.balAfn||0));
+      }
+      else if(p.kind==="suppminusafn"){
+        const cur=S.suppMap[p.sid]||S.suppMap[String(p.sid)]||{bal:0,balAfn:0};
+        await saveSuppBalance(p.sid,p.sname,(+cur.bal||0),Math.max(0,(+cur.balAfn||0)-p.amt));
       }
       else if(p.kind==="delexp"&&p.ids?.length){ for(const id of p.ids) await sbDelete("expenses","?id=eq."+encodeURIComponent(id)); }
       else if(p.kind==="delemp"&&p.ids?.length){ for(const id of p.ids) await sbDelete("employee_payments","?id=eq."+encodeURIComponent(id)); }
@@ -10757,7 +10960,17 @@ async function openEditRecord(table,id){
   let fields="";
   if(table==="sales"){fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>مشتری</label><input id="ef-cust_name" value="${r.cust_name||""}"/></div></div><div class="row2"><div class="fg"><label>درجن</label><input type="number" inputmode="decimal" id="ef-dozen" value="${r.dozen||0}" inputmode="decimal"/></div><div class="fg"><label>قیمت فی درجن</label><input type="number" inputmode="decimal" id="ef-price_per_doz" value="${r.price_per_doz||0}" inputmode="decimal"/></div></div><div class="fg"><label>وصول (؋)</label><input type="number" inputmode="decimal" id="ef-paid" value="${r.paid||0}" inputmode="decimal"/></div>`;}
   else if(table==="cash_ledger"){fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>نوع</label><select id="ef-category"><option value="in" ${r.category==="in"?"selected":""}>ورودی</option><option value="out" ${r.category==="out"?"selected":""}>خروجی</option></select></div></div><div class="fg"><label>موضوع</label><input id="ef-type" value="${r.type||""}"/></div><div class="fg"><label>شرح</label><input id="ef-description" value="${r.description||""}"/></div><div class="row2"><div class="fg"><label>مبلغ ورودی</label><input type="number" inputmode="decimal" id="ef-amount_in" value="${r.amount_in||0}" inputmode="decimal"/></div><div class="fg"><label>مبلغ خروجی</label><input type="number" inputmode="decimal" id="ef-amount_out" value="${r.amount_out||0}" inputmode="decimal"/></div></div><div class="fg"><label>ارز</label><select id="ef-currency"><option value="AFN" ${_cashCurrencyOf(r)==="AFN"?"selected":""}>افغانی AFN</option><option value="USD" ${_cashCurrencyOf(r)==="USD"?"selected":""}>دالر USD</option><option value="PKR" ${_cashCurrencyOf(r)==="PKR"?"selected":""}>کلدار PKR</option><option value="IRT" ${_cashCurrencyOf(r)==="IRT"?"selected":""}>تومان IRT</option></select></div>`;}
-  else if(table==="purchases"){fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>تامین‌کننده</label><input id="ef-supplier_name" value="${r.supplier_name||""}"/></div></div><div class="row2"><div class="fg"><label>جنس</label><input id="ef-material" value="${r.material||""}"/></div><div class="fg"><label>مقدار</label><input type="number" inputmode="decimal" id="ef-kg" value="${r.kg||0}"/></div></div><div class="row2"><div class="fg"><label>مبلغ ($)</label><input type="number" inputmode="decimal" id="ef-amount_usd" value="${r.amount_usd||0}"/></div><div class="fg"><label>نرخ دالر</label><input type="number" inputmode="decimal" id="ef-usd_rate" value="${r.usd_rate||68}"/></div></div><div class="row2"><div class="fg"><label>پرداختی (؋)</label><input type="number" inputmode="decimal" id="ef-paid_afn" value="${r.paid_afn||0}"/></div><div class="fg"><label>شماره حواله</label><input id="ef-voucher_no" value="${r.voucher_no||""}"/></div></div>`;}
+  else if(table==="purchases"){
+    // ارز خرید حفظ می‌شود: خرید افغانی مبلغ خودش را به افغانی نگه می‌دارد (تبدیل اجباری دالر نیست)
+    const afnBuy=isAfnPurchase(r);
+    const cur=afnBuy?"AFN":"USD";
+    const native=afnBuy?+(r.total_afn||r.amount_afn||0):+(r.amount_usd||0);
+    const unitLbl=unitLabelFa(matDefaultUnit(r.material,r.unit));
+    fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>تامین‌کننده</label><input id="ef-supplier_name" value="${r.supplier_name||""}"/></div></div>
+      <div class="row2"><div class="fg"><label>جنس</label><input id="ef-material" value="${r.material||""}"/></div><div class="fg"><label>مقدار (${unitLbl})</label><input type="number" inputmode="decimal" id="ef-kg" value="${r.kg||0}"/></div></div>
+      <div class="row2"><div class="fg"><label>ارز خرید</label><select id="ef-purchase_currency"><option value="AFN" ${cur==="AFN"?"selected":""}>افغانی ؋</option><option value="USD" ${cur==="USD"?"selected":""}>دالر $</option></select></div><div class="fg"><label>مبلغ خرید (ارز انتخابی)</label><input type="number" inputmode="decimal" id="ef-native_amount" value="${native}"/></div></div>
+      <div class="row2"><div class="fg"><label>نرخ دالر</label><input type="number" inputmode="decimal" id="ef-usd_rate" value="${r.usd_rate||68}"/></div><div class="fg"><label>پرداختی (؋)</label><input type="number" inputmode="decimal" id="ef-paid_afn" value="${r.paid_afn||0}"/></div></div>
+      <div class="fg"><label>شماره حواله</label><input id="ef-voucher_no" value="${r.voucher_no||""}"/></div>`;}
   else if(table==="production"){fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>سرکاریگر</label><input id="ef-worker" value="${r.worker||""}"/></div></div><div class="row2"><div class="fg"><label>درجن</label><input type="number" inputmode="decimal" id="ef-dozen" value="${r.dozen||0}" inputmode="decimal"/></div><div class="fg"><label>اجرت کل</label><input type="number" inputmode="decimal" id="ef-total_wage" value="${r.total_wage||0}" inputmode="decimal"/></div></div><div class="fg"><label>پرداختی</label><input type="number" inputmode="decimal" id="ef-paid_wage" value="${r.paid_wage||0}" inputmode="decimal"/></div><div class="row2"><div class="fg"><label>شماره حواله</label><input id="ef-voucher_no" value="${r.voucher_no||""}"/></div><div class="fg"><label>ضایعات (درجن)</label><input type="number" inputmode="decimal" id="ef-scrap_dozen" value="${r.scrap_dozen||0}" inputmode="decimal"/></div></div>`;}
   else if(table==="expenses"){
     // خروجی صندوق مرتبط (اگر یکتا باشد) برای همگام‌سازی نگه داشته می‌شود
@@ -10827,12 +11040,31 @@ async function saveEditRecord(){
   // خرید: مبالغ وابسته دوباره حساب می‌شوند تا ویرایش کیلو/نرخ داده را خراب نکند
   if(_editTable==="purchases"){
     const rate=+body.usd_rate||68;
-    body.amount_afn=+((+body.amount_usd||0)*rate).toFixed(2);
-    body.remaining_usd=+((+body.amount_usd||0)-(+body.paid_afn||0)/rate).toFixed(2);
+    const cur=String(body.purchase_currency||"USD").toUpperCase()==="AFN"?"AFN":"USD";
+    const native=+body.native_amount||0;
+    delete body.purchase_currency;
+    delete body.native_amount;
+    const paidAfn=+body.paid_afn||0;
+    if(cur==="AFN"){
+      // خرید افغانی: مبلغ دقیقاً همان افغانی است و هیچ دالری ثبت نمی‌شود
+      body.amount_afn=+native.toFixed(2);
+      body.amount_usd=0;
+      body.total_afn=+native.toFixed(2);
+      body.remaining_usd=0;
+      body.remaining_afn=+((native-paidAfn)).toFixed(2);
+      body.currency="AFN";
+    }else{
+      body.amount_usd=+native.toFixed(2);
+      body.amount_afn=+(native*rate).toFixed(2);
+      body.total_afn=body.amount_afn;
+      body.remaining_usd=+((native-paidAfn/rate)).toFixed(2);
+      body.remaining_afn=+((body.amount_afn-paidAfn)).toFixed(2);
+      body.currency="USD";
+    }
     body.cost_per_kg=body.kg?+(body.amount_afn/body.kg).toFixed(2):0;
   }
   // ستون‌های جدید ممکن است در دیتابیس نباشند → ارسال نمی‌شوند تا ویرایش خراب نشود
-  for(const [tbl,cols] of [["production",["voucher_no","scrap_dozen"]],["purchases",["voucher_no"]]]){
+  for(const [tbl,cols] of [["production",["voucher_no","scrap_dozen"]],["purchases",["voucher_no","currency","total_afn","remaining_afn"]]]){
     if(_editTable!==tbl) continue;
     for(const col of cols){
       if(col in body && !(await tableHasColumn(tbl,col))) delete body[col];
@@ -10972,26 +11204,54 @@ async function renderPartners(){
   const partners=await sbGet("partners","?order=id.asc")||[];
   _partners=partners;
   const txs=await sbGet("partner_transactions","?order=id.desc")||[];
-  const totalCapital=txs.filter(t=>t.type==="capital").reduce((a,r)=>a+(+r.amount_afn||0),0);
-  const totalProfit=txs.filter(t=>t.type==="profit").reduce((a,r)=>a+(+r.amount_afn||0),0);
-  const totalWithdraw=txs.filter(t=>t.type==="withdraw"||t.type==="expense").reduce((a,r)=>a+(+r.amount_afn||0),0);
-  document.getElementById("prt-capital").textContent=afn(totalCapital);
+  const capFallback=await loadPartnerCapitalFallback();
+  const rate=+S.usdRate||68;
+  const sum=(list,field)=>list.reduce((a,r)=>a+(+r[field]||0),0);
+  const capTxs=txs.filter(t=>t.type==="capital");
+  const totalCapAfn=sum(capTxs,"amount_afn"), totalCapUsd=sum(capTxs,"amount_usd");
+  const totalProfit=sum(txs.filter(t=>t.type==="profit"),"amount_afn")+sum(txs.filter(t=>t.type==="profit"),"amount_usd")*rate;
+  const totalWithdraw=sum(txs.filter(t=>t.type==="withdraw"||t.type==="expense"),"amount_afn")
+    +sum(txs.filter(t=>t.type==="withdraw"||t.type==="expense"),"amount_usd")*rate;
+  document.getElementById("prt-capital").textContent=afn(totalCapAfn+totalCapUsd*rate);
   document.getElementById("prt-profit").textContent=afn(totalProfit);
   document.getElementById("prt-withdraw").textContent=afn(totalWithdraw);
   const cards=document.getElementById("partners-cards");
   cards.innerHTML=!partners.length?'<div class="card" style="grid-column:1/-1;text-align:center;padding:30px;color:var(--t3)">هنوز شریکی ثبت نشده</div>':
   partners.map(p=>{
-    const cap=txs.filter(t=>t.partner_id===p.id&&t.type==="capital").reduce((a,r)=>a+(+r.amount_afn||0),0);
-    const draw=txs.filter(t=>t.partner_id===p.id&&(t.type==="withdraw"||t.type==="expense")).reduce((a,r)=>a+(+r.amount_afn||0),0);
-    const prof=txs.filter(t=>t.partner_id===p.id&&t.type==="profit").reduce((a,r)=>a+(+r.amount_afn||0),0);
+    const myTxs=txs.filter(t=>String(t.partner_id)===String(p.id));
+    const pCapTxs=myTxs.filter(t=>t.type==="capital");
+    const fb=capFallback[String(p.id)]||{};
+    const hasCapTx=pCapTxs.length>0;
+    // سرمایه ذخیره‌شده: اول تراکنش‌های سرمایه، بعد رکورد شریک، بعد پشتیبان settings (ستون‌های جدید یا قدیمی)
+    const recAfnRaw=(p.initial_capital_afn!==null&&p.initial_capital_afn!==undefined)?p.initial_capital_afn:p.initial_capital;
+    const recAfn=+(recAfnRaw??fb.afn??0)||0;
+    const recUsd=+(p.initial_capital_usd??fb.usd??0)||0;
+    const capAfn=hasCapTx?sum(pCapTxs,"amount_afn"):recAfn;
+    const capUsd=hasCapTx?sum(pCapTxs,"amount_usd"):recUsd;
+    const drawAfn=sum(myTxs.filter(t=>t.type==="withdraw"||t.type==="expense"),"amount_afn");
+    const drawUsd=sum(myTxs.filter(t=>t.type==="withdraw"||t.type==="expense"),"amount_usd");
+    const profAfn=sum(myTxs.filter(t=>t.type==="profit"),"amount_afn");
+    const profUsd=sum(myTxs.filter(t=>t.type==="profit"),"amount_usd");
+    const balAfn=capAfn+profAfn-drawAfn;
+    const balUsd=capUsd+profUsd-drawUsd;
     return`<div class="card" style="border:1px solid rgba(212,168,67,.2)">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--gd),var(--g2));display:flex;align-items:center;justify-content:center;font-size:18px;color:#000;font-weight:800">${( p.name_fa||p.name||'؟').slice(0,1)}</div>
         <div style="text-align:right"><div style="font-size:14px;font-weight:800">${p.name_fa||p.name||'—'}</div><div style="font-size:11px;color:var(--t3)">${p.ownership_percentage||0}٪ سهم</div></div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-        <div style="background:rgba(212,168,67,.08);border-radius:8px;padding:8px;text-align:center"><div style="font-size:9px;color:var(--t3)">مانده</div><div style="font-size:13px;font-weight:800;color:var(--gd)">${afn(cap+prof-draw)}</div></div>
-        <div style="background:rgba(46,204,122,.08);border-radius:8px;padding:8px;text-align:center"><div style="font-size:9px;color:var(--t3)">سرمایه</div><div style="font-size:13px;font-weight:800;color:var(--gr)">${afn(cap)}</div></div>
+        <div style="background:rgba(212,168,67,.08);border-radius:8px;padding:8px;text-align:center">
+          <div style="font-size:9px;color:var(--t3)">مانده (Balance)</div>
+          <div style="font-size:13px;font-weight:800;color:var(--gd)">${afn(balAfn)}</div>
+          <div style="font-size:12px;font-weight:800;color:var(--bl)">${usd(balUsd)}</div>
+          <div style="font-size:9px;color:var(--t3)">≈ ${afn(balAfn+balUsd*rate)}</div>
+        </div>
+        <div style="background:rgba(46,204,122,.08);border-radius:8px;padding:8px;text-align:center">
+          <div style="font-size:9px;color:var(--t3)">سرمایه (Capital)</div>
+          <div style="font-size:13px;font-weight:800;color:var(--gr)">${afn(capAfn)}</div>
+          <div style="font-size:12px;font-weight:800;color:var(--bl)">${usd(capUsd)}</div>
+          <div style="font-size:9px;color:var(--t3)">≈ ${afn(capAfn+capUsd*rate)}</div>
+        </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px"><button onclick="openPartnerTx(${p.id},'${p.name_fa||p.name||'—'}')" style="background:var(--g3);border:1px solid rgba(212,168,67,.3);color:var(--gd);border-radius:7px;padding:7px;cursor:pointer;font-size:11px;font-family:inherit">💳 ثبت تراکنش</button><button onclick="openEditPartner('${p.id}')" title="ادیت شریک" style="background:var(--b3);border:1px solid rgba(91,138,245,.3);color:var(--bl);border-radius:7px;padding:7px 10px;cursor:pointer;font-size:13px;font-family:inherit">✏️</button><button onclick="deletePartner(${p.id})" title="حذف شریک" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:7px;padding:7px 10px;cursor:pointer;font-size:13px;font-family:inherit">🗑️</button></div>
     </div>`;
@@ -11063,12 +11323,33 @@ async function saveAddPartner(){
   }catch(e){}
   if(existPct+pct>100.01&&!confirm(`⚠️ مجموع سهام فعلی ${existPct}٪ است و با این شریک ${existPct+pct}٪ می‌شود (بیشتر از ۱۰۰٪).\nادامه بدهی؟`)) return;
   document.getElementById("ap-btn").disabled=true;
-  const capAfn=+(document.getElementById("ap-capital").value)||0;const capUsd=+(document.getElementById("ap-capital-usd").value)||0;const res=await sbPost("partners",{name_fa:name,phone:document.getElementById("ap-phone").value,email_whatsapp:document.getElementById("ap-email").value,ownership_percentage:pct,initial_capital:capAfn,initial_capital_usd:capUsd,partnership_date:document.getElementById("ap-date").value||today(),notes:document.getElementById("ap-notes").value,is_active:true});
+  // سرمایه اولیه — منفی (پسمان) هم مجاز است؛ هم AFN و هم USD ذخیره می‌شود
+  const capEl=document.getElementById("ap-capital"), capUsdEl=document.getElementById("ap-capital-usd");
+  if(capEl) normalizePartnerAmount(capEl);
+  if(capUsdEl) normalizePartnerAmount(capUsdEl);
+  const capAfn=+(capEl?.value)||0;
+  const capUsd=+(capUsdEl?.value)||0;
+  const baseBody={name_fa:name,phone:document.getElementById("ap-phone").value,email_whatsapp:document.getElementById("ap-email").value,ownership_percentage:pct,initial_capital:capAfn,initial_capital_afn:capAfn,initial_capital_usd:capUsd,partnership_date:document.getElementById("ap-date").value||today(),notes:document.getElementById("ap-notes").value,is_active:true};
+  // اگر ستون‌های سرمایه در دیتابیس قدیمی نبود، بدون آن‌ها هم ثبت می‌شود (پشتیبان settings)
+  let res=await sbPost("partners",baseBody);
+  if(res===null&&/initial_capital|column|schema|PGRST204|42703/i.test(window._lastSBError||"")){
+    const b2={...baseBody}; delete b2.initial_capital_afn;
+    window._lastSBError=null;
+    res=await sbPost("partners",b2);
+    if(res===null&&/initial_capital|column|schema|PGRST204|42703/i.test(window._lastSBError||"")){
+      const b3={...b2}; delete b3.initial_capital_usd;
+      window._lastSBError=null;
+      res=await sbPost("partners",b3);
+    }
+  }
+  const newId=res?.[0]?.id;
   // سرمایه اولیه منفی هم ثبت می‌شود (پسمان) — فقط صفرِ کامل تراکنش نمی‌سازد
-  if(res&&(capAfn!==0||capUsd!==0)) await sbPost("partner_transactions",{partner_id:res[0]?.id,partner_name:name,date:today(),type:"capital",amount_afn:capAfn,amount_usd:capUsd,description:"سرمایه اولیه"});
+  if(res&&(capAfn!==0||capUsd!==0)) await sbPost("partner_transactions",{partner_id:newId,partner_name:name,date:today(),type:"capital",amount_afn:capAfn,amount_usd:capUsd,description:"سرمایه اولیه"});
+  // پشتیبان سرمایه در settings — تا کارت شریک همیشه مقدار درست را نشان دهد
+  if(res) await persistPartnerCapitalFallback(newId,capAfn,capUsd);
   document.getElementById("ap-btn").disabled=false;
-  if(res){document.getElementById("ap-msg").innerHTML='<div class="ib ok">✅ ثبت شد!</div>';showSaved();setTimeout(()=>{closeModal("modalAddPartner");renderPartners();},1000);}
-  else document.getElementById("ap-msg").innerHTML='<div class="ib err">خطا!</div>';
+  if(res){document.getElementById("ap-msg").innerHTML='<div class="ib ok">✅ ثبت شد! سرمایه: '+afn(capAfn)+' + '+usd(capUsd)+'</div>';showSaved();setTimeout(()=>{closeModal("modalAddPartner");renderPartners();},1000);}
+  else document.getElementById("ap-msg").innerHTML='<div class="ib err" style="direction:ltr;text-align:left">خطا: '+escHTML(window._lastSBError||"ثبت نشد")+'</div>';
 }
 function calcDividend(){
   const total=+(document.getElementById("div-amount").value)||0;
