@@ -1590,20 +1590,6 @@ notify pgrst, 'reload schema';</pre>
         <div id="rate-log-tbl"></div>
       </div>
 
-      <!-- ══ پاکسازی داده‌های آزمایشی و بازنشانی KPI ══ -->
-      <div class="card" style="border:1px solid rgba(239,68,68,.35)">
-        <div class="ct" style="color:var(--rd)">🧹 پاکسازی داده‌های آزمایشی</div>
-        <div class="ib warn" style="font-size:10.5px;margin-bottom:10px;line-height:1.7">
-          ⚠️ این عملیات فروش‌ها، خریدها، تولید، تراکنش‌های صندوق، مصارف، پرداخت معاش/سرکاری، قرض‌های حسنه، فرمایشات و وصولی‌ها را پاک می‌کند
-          و انبار مواد، گدام جنس، بدهی تامین‌کنندگان و <b>موجودی هر چهار ارز صندوق (AFN/USD/PKR/IRT)</b> را صفر می‌کند. موجودی افتتاحیه مشتریان هم صفر می‌شود.
-          <br>❌ برگشت‌پذیر نیست — فقط برای پاک کردن داده‌های آزمایشی استفاده کن.
-        </div>
-        <div class="fg"><label>پسورد مالک برای تایید</label><input type="password" id="wipe-pass" placeholder="پسورد مالک..."/></div>
-        <button class="btn bsec btn-full" id="wipe-btn" style="background:rgba(239,68,68,.18);border:1px solid rgba(239,68,68,.6);color:#fff;font-weight:800;justify-content:center" onclick="wipeTestData()">🗑️ پاکسازی کامل تستی و صفر کردن داشبورد</button>
-        <button class="btn bsec btn-full" id="wipe-tx-btn" style="margin-top:8px;background:rgba(239,68,68,.28);border:1px solid rgba(239,68,68,.85);color:#fff;font-weight:800;justify-content:center" onclick="wipeTestData('transactions')">پاکسازی کامل تراکنش‌های آزمایشی (صفر کردن داشبورد)</button>
-        <div id="wipe-msg" style="margin-top:8px"></div>
-      </div>
-
       <!-- ══ ویرایش واژه‌ها ══ -->
       <div class="card">
         <div class="ct">✏️ ویرایش واژه‌ها و متن‌های سیستم</div>
@@ -11907,118 +11893,6 @@ async function deleteEmployee(id,refreshFn){
     if(typeof window[fn]==="function") await window[fn]();
     else await renderEmp();
   }
-}
-
-// ── پاکسازی کامل داده‌های آزمایشی + بازنشانی KPI ──
-// پسورد مالک لازم است. ترتیب حذف: صندوق/فروش/خرید/تولید/مصارف/معاش/وصولی/فرمایشات/شریکان
-// سپس انبار مواد، گدام جنس، بدهی تامین‌کنندگان و موجودی افتتاحیه مشتریان صفر می‌شوند.
-async function wipeTestData(scope="all"){
-  const txMode=scope==="transactions";
-  const msg=document.getElementById("wipe-msg");
-  const btn=document.getElementById(txMode?"wipe-tx-btn":"wipe-btn");
-  const passEl=document.getElementById("wipe-pass");
-  const pass=(passEl?.value||"").trim();
-  if(!msg||!passEl){ alert("فرم پاکسازی پیدا نشد — صفحه تنظیمات را دوباره باز کن"); return; }
-  if(currentUser?.role!=="admin"){
-    msg.innerHTML='<div class="ib err">فقط مالک (Admin) می‌تواند داده‌های تستی را پاک کند</div>';
-    return;
-  }
-
-  if(!pass){ msg.innerHTML='<div class="ib err">پسورد مالک را وارد کن</div>'; return; }
-  const oldTxt=btn?btn.textContent:"";
-  if(btn){ btn.disabled=true; btn.textContent="در حال بررسی پسورد..."; }
-  let correct=PASS_DEFAULT.admin;
-  try{
-    const rows=await sbGet("settings","?select=key,value&key=eq.pass_admin");
-    if(rows&&rows[0]&&rows[0].value) correct=rows[0].value;
-  }catch(e){}
-  if(pass!==correct){
-    if(btn){ btn.disabled=false; btn.textContent=oldTxt; }
-    msg.innerHTML='<div class="ib err">❌ پسورد اشتباه است — عملیات لغو شد</div>';
-    return;
-  }
-  const confirmMsg=txMode
-    ? "⚠️ هشدار نهایی\nهمه ردیف‌های فروش، تولید، خرید، مصارف، صندوق، پرداخت معاش، وصولی‌ها و قرض‌های حسنه پاک می‌شوند.\nبرای صفر شدن کامل داشبورد، انبار مواد، گدام جنس، بدهی تامین‌کنندگان، موجودی چهار صندوق و موجودی افتتاحیه مشتریان هم صفر می‌شوند.\nفرمایشات، مالیات و حساب شریکان دست نمی‌خورند.\n\nاین کار برگشت‌پذیر نیست. مطمئنی؟"
-    : "⚠️ هشدار نهایی\nهمه فروش‌ها، خریدها، تولید، تراکنش‌های صندوق، مصارف، پرداخت معاش، قرض‌های حسنه (loans)، سوابق مالیات، فرمایشات و وصولی‌ها پاک می‌شوند.\nانبار مواد، گدام جنس، بدهی تامین‌کنندگان و موجودی هر چهار صندوق (افغانی/دالر/کلدار/تومان) صفر می‌شوند.\n\nاین کار برگشت‌پذیر نیست. مطمئنی؟";
-  if(!confirm(confirmMsg)){
-    if(btn){ btn.disabled=false; btn.textContent=oldTxt; }
-    return;
-  }
-  if(btn) btn.textContent="در حال پاکسازی...";
-  msg.innerHTML='<div class="ib warn">⏳ در حال پاکسازی داده‌ها...</div>';
-  // حالت «تراکنش‌ها» فقط ردیف‌های تراکنشی را پاک می‌کند؛ cash_ledger هم برای صفر شدن KPI صندوق اضافه شده است.
-  const txTables=["cash_ledger","sales","production","purchases","expenses","cash_transactions","employee_payments","collection_payments","loans"];
-  const fullTables=["cash_ledger","cash_transactions","sales","purchases","production","expenses","employee_payments","collection_payments","order_items","orders","partner_transactions","loans","collects","tax_records"];
-  const tables=txMode?txTables:fullTables;
-  const failed=[];
-  let deleted=0;
-  for(const t of tables){
-    try{
-      if(!(await sbTableExists(t))) continue;
-      const before=await sbGet(t,"?select=id");
-      const n=Array.isArray(before)?before.length:0;
-      window._lastSBError=null;
-      const r=await sbDelete(t,"?id=not.is.null");
-      if(r===null) failed.push(t);
-      else deleted+=n;
-    }catch(e){ failed.push(t); }
-  }
-  // انبار مواد → صفر
-  try{
-    const stocks=await sbGet("mat_stock","?select=id")||[];
-    for(const s of stocks) await sbPatch("mat_stock",{total_kg:0,total_value_afn:0,avg_cost:0,updated_at:new Date().toISOString()},"?id=eq."+s.id);
-  }catch(e){ failed.push("mat_stock"); }
-  // گدام جنس → صفر
-  try{
-    const fgs=await sbGet("finished_goods","?select=id")||[];
-    for(const f of fgs) await sbPatch("finished_goods",{dozen:0,total_value:0,updated_at:new Date().toISOString()},"?id=eq."+f.id);
-  }catch(e){ failed.push("finished_goods"); }
-  // بدهی تامین‌کنندگان → صفر
-  try{
-    const sbs=await sbGet("supplier_balances","?select=supplier_id,supplier_name")||[];
-    for(const s of sbs) await saveSuppBalance(s.supplier_id,s.supplier_name||"",0,0);
-  }catch(e){ failed.push("supplier_balances"); }
-  // موجودی هر چهار صندوق → صفر (افغانی/دالر/کلدار/تومان)
-  try{
-    const cb=await sbGetQuiet("cash_balances","?select=id");
-    const zero={afn:0,usd:0,pkr:0,irt:0};
-    if(Array.isArray(cb)&&cb.length){
-      for(const row of cb){
-        const r=await sbPatch("cash_balances",zero,"?id=eq."+encodeURIComponent(row.id));
-        if(r===null) throw new Error("cash_balances");
-      }
-    } else if(cb!==null){
-      // id این جدول متنی و بدون default است
-      const ok=await sbPostQuiet("cash_balances",{id:"1",...zero});
-      if(!ok) throw new Error("cash_balances");
-    }
-  }catch(e){ failed.push("cash_balances"); }
-  // موجودی دالری صندوق (تنظیمات قدیمی) → صفر
-  try{
-    const usdRow=await sbGet("settings","?key=eq.usd_cash_balance");
-    if(usdRow&&usdRow.length>0) await sbPatch("settings",{value:"0",updated_at:new Date().toISOString()},"?key=eq.usd_cash_balance");
-    else await sbPost("settings",{key:"usd_cash_balance",value:"0"});
-  }catch(e){ failed.push("usd_cash_balance"); }
-  // موجودی افتتاحیه مشتریان → صفر (نام و شماره تماس حفظ می‌شود)
-  try{
-    CUSTOMERS.forEach(c=>{c.ob=0;});
-    const custData=JSON.stringify(CUSTOMERS.map(c=>({id:c.id,n:c.n,p:c.p,ob:c.ob,ph:c.ph||""})));
-    const existing=await sbGet("settings","?key=eq.customers_data");
-    if(existing&&existing.length>0) await sbPatch("settings",{value:custData,updated_at:new Date().toISOString()},"?key=eq.customers_data");
-    else await sbPost("settings",{key:"customers_data",value:custData});
-  }catch(e){ failed.push("customers_data"); }
-  // همه KPIها از صفر بازخوانی می‌شوند
-  await refreshAll("wipe test data");
-  // حساب سرکاریگران و داشبورد (سود و زیان) بلافاصله با داده‌های صفر دوباره ساخته می‌شوند
-  try{ await renderSettings(); }
-  catch(e){ console.warn("renderSettings after wipe:",e); }
-  try{ await renderDash(); }
-  catch(e){ console.warn("renderDash after wipe:",e); }
-  if(btn){ btn.disabled=false; btn.textContent=oldTxt; }
-  if(passEl) passEl.value="";
-  msg.innerHTML='<div class="ib ok">✅ پاکسازی انجام شد — '+deleted+' رکورد حذف و همه KPIها بازنشانی شدند.</div>'+
-    (failed.length?'<div class="ib warn" style="margin-top:6px;font-size:10.5px">⚠️ این جداول پاک نشدند (دسترسی یا خطای شبکه): '+failed.join("، ")+'</div>':"");
-  showSaved();
 }
 
 // ── ویرایش رکورد ──
