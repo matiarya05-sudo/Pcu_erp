@@ -3467,13 +3467,15 @@ async function submitDelivery(){
       const o=orderRow[0];
       const pricePerDoz=+(document.getElementById("d-price").value)||1500;
       const total=doz*pricePerDoz;
+      const saleDate=document.getElementById("d-date").value||today();
+      const prodName=normalizeProductName(cur.product);
       // ستون‌ها دقیقاً مطابق دیتابیس شما
-      await sbPost("sales",{
-        date:document.getElementById("d-date").value||today(),
+      const saleRes=await sbPost("sales",{
+        date:saleDate,
         cust_id:o.cust_id,
         cust_name:o.cust_name,
         province:o.province||'',
-        product:normalizeProductName(cur.product),
+        product:prodName,
         dozen:doz,
         price_per_doz:pricePerDoz,
         total:total,
@@ -3481,6 +3483,14 @@ async function submitDelivery(){
         remaining:total,
         note:`از فرمایش #${cur.order_id}`
       });
+      const saleId=saleRes&&saleRes[0]?saleRes[0].id:null;
+      // همان زنجیره ثبت فروش: کسر از گدام جنس تولیدشده + اجرت جمشید/دفتر
+      if(saleId){
+        await syncSaleWageLedger(saleId,{date:saleDate,product:prodName,dozen:doz});
+        await deductFinishedGoods(prodName,doz);
+        // کش حساب مشتریان پاک می‌شود تا بدهی این فاکتور در مشتریان/وصول/داشبورد دیده شود
+        _custLedgerCache=null; window._custBalMap=null;
+      }
     }
 
     showSaved();closeModal("modalDeliver");renderOrders();
@@ -7207,6 +7217,59 @@ async function buyApplySupplierBalanceAfn(sidRaw,sn,newBalAfn){
   }
   S.suppMap[sidRaw]={name:sn||cur.name||"",bal:+cur.bal||0,balAfn:body.balance_afn};
   return true;
+}
+// ویرایش خرید: موجودی انبار و بدهی تامین‌کننده با مقادیر جدید همگام می‌شود
+// (پیش از این، ویرایش فقط ردیف purchases را عوض می‌کرد و انبار/بدهی با مقدار قدیمی می‌ماند)
+async function syncPurchaseEditEffects(oldRow,body){
+  if(!oldRow||!body) return;
+  const oldMat=String(oldRow.material||"").trim();
+  const newMat=String(body.material||oldMat).trim();
+  const oldKg=+oldRow.kg||0, newKg=+body.kg||0;
+  const newCost=+(body.cost_per_kg||0)||(newKg>0?(+body.amount_afn||0)/newKg:0);
+  const unit=isKnownUnit(body.unit)?body.unit:(isKnownUnit(oldRow.unit)?oldRow.unit:matDefaultUnit(newMat||oldMat));
+  // ۱) موجودی: مقدار قبلی برگردانده و مقدار جدید با بهای جدید ثبت می‌شود
+  // (اگر مقدار/ماده/مبلغ عوض نشده باشد، میانگین دست‌نخورده می‌ماند)
+  const stockChanged=oldMat!==newMat
+    ||Math.abs(oldKg-newKg)>0.000001
+    ||Math.abs((+oldRow.amount_afn||0)-(+body.amount_afn||0))>0.009;
+  if(stockChanged){
+    if(oldMat&&oldKg>0) await undoPurchaseStock(oldMat,oldKg);
+    if(newMat&&newKg>0&&newCost>0) await buyApplyStock(newMat,newKg,newCost,unit);
+    await refreshStockMap();
+  }
+  // ۲) مانده قدیم/جدید — اگر ستون remaining_afn نبود از «مبلغ − پرداختی» حساب می‌شود
+  const oldUsd=+(oldRow.remaining_usd||0);
+  const oldAfn=+(oldRow.remaining_afn||0)||(oldUsd?0:Math.max(0,(+oldRow.amount_afn||0)-(+oldRow.paid_afn||0)));
+  const afnBuy=body.currency?String(body.currency).toUpperCase()==="AFN":(isAfnPurchase(oldRow)||!(+body.amount_usd||0));
+  const rate=+body.usd_rate||+S.usdRate||68;
+  const newUsdFull=body.remaining_usd!==undefined?+(body.remaining_usd||0):Math.max(0,(+body.amount_usd||0)-(+body.paid_afn||0)/rate);
+  const newAfnFull=body.remaining_afn!==undefined?+(body.remaining_afn||0):Math.max(0,(+body.amount_afn||0)-(+body.paid_afn||0));
+  // خرید افغانی فقط مانده افغانی و خرید دالری فقط مانده دالری را تغییر می‌دهد
+  const oldUsdEff=afnBuy?0:oldUsd, oldAfnEff=afnBuy?oldAfn:0;
+  const newUsdEff=afnBuy?0:newUsdFull, newAfnEff=afnBuy?newAfnFull:0;
+  const dUsd=+(newUsdEff-oldUsdEff).toFixed(2), dAfn=+(newAfnEff-oldAfnEff).toFixed(2);
+  const oldName=String(oldRow.supplier_name||"").trim();
+  const newName=String(body.supplier_name||oldName).trim();
+  if(dUsd!==0||dAfn!==0){
+    if(normNameKey(oldName)===normNameKey(newName)){
+      const cur=S.suppMap[oldRow.supplier_id]||S.suppMap[String(supplierIdToInt(oldRow.supplier_id))]||{bal:0,balAfn:0};
+      if(dUsd!==0) await buyApplySupplierBalance(oldRow.supplier_id,newName,(+cur.bal||0)+dUsd);
+      if(dAfn!==0) await buyApplySupplierBalanceAfn(oldRow.supplier_id,newName,(+cur.balAfn||0)+dAfn);
+    }else{
+      // نام تامین‌کننده عوض شده: مانده قبلی از دفتر قدیم برداشته و به دفتر جدید اضافه می‌شود
+      const cur=S.suppMap[oldRow.supplier_id]||{bal:0,balAfn:0};
+      if(oldUsdEff!==0) await buyApplySupplierBalance(oldRow.supplier_id,oldName,(+cur.bal||0)-oldUsdEff);
+      if(oldAfnEff!==0) await buyApplySupplierBalanceAfn(oldRow.supplier_id,oldName,(+cur.balAfn||0)-oldAfnEff);
+      const uni=await loadSupplierUnified(true);
+      const hit=((uni&&uni.list)||[]).find(e=>normNameKey(e.n)===normNameKey(newName));
+      const nid=hit?hit.id:oldRow.supplier_id;
+      const ncur=S.suppMap[nid]||{bal:0,balAfn:0};
+      if(newUsdEff!==0) await buyApplySupplierBalance(nid,newName,(+ncur.bal||0)+newUsdEff);
+      if(newAfnEff!==0) await buyApplySupplierBalanceAfn(nid,newName,(+ncur.balAfn||0)+newAfnEff);
+    }
+  }
+  await refreshSuppMap();
+  _suppUnifiedCache=null;
 }
 async function submitBuy(){
   const msg=document.getElementById("buy-msg");
@@ -11686,6 +11749,8 @@ async function saveEditRecord(){
     }
     body.cost_per_kg=body.kg?+(body.amount_afn/body.kg).toFixed(2):0;
   }
+  // نسخه فشرده‌ی بدنه خرید قبل از حذف ستون‌های ناموجود — برای همگام‌سازی انبار/بدهی بعد از ذخیره
+  const _purchaseEditSnapshot=_editTable==="purchases"?{...body}:null;
   // ستون‌های جدید ممکن است در دیتابیس نباشند → ارسال نمی‌شوند تا ویرایش خراب نشود
   for(const [tbl,cols] of [["production",["voucher_no","scrap_dozen"]],["purchases",["voucher_no","currency","total_afn","remaining_afn"]]]){
     if(_editTable!==tbl) continue;
@@ -11721,6 +11786,10 @@ async function saveEditRecord(){
         else if(oldDoz>newDoz) await restoreFinishedGoods(_editRow.product,oldDoz-newDoz);
         // اجرت جمشید/دفتر با تعداد/تاریخ جدید همگام می‌شود (ردیف قبلی به‌روز می‌شود، نه تکراری)
         await syncSaleWageLedger(_editId,{date:body.date||_editRow.date,product:_editRow.product,dozen:newDoz});
+      }
+      // خرید: موجودی انبار + بدهی تامین‌کننده با مقدار/مبلغ جدید همگام می‌شود
+      if(_editTable==="purchases"&&_editRow){
+        await syncPurchaseEditEffects(_editRow,_purchaseEditSnapshot||body);
       }
     }catch(e){ console.warn("edit sync:",e); }
     document.getElementById("ef-msg").innerHTML='<div class="ib ok">✅ ذخیره شد!</div>';
