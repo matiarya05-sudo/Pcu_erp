@@ -1758,7 +1758,18 @@ notify pgrst, 'reload schema';</pre>
         <input id="b-voucher" placeholder="VCH-PUR-... — اتومات پیشنهاد می‌شود"/>
         <div style="font-size:10px;color:var(--t3);margin-top:4px">🔗 هر حرکت مواد باید به یک حواله/رسید وصل باشد</div>
       </div>
-      <div class="fg"><label>تامین‌کننده (۲۶)</label><select id="b-supp"></select></div>
+      <!-- تامین‌کننده: جستجوی تایپی + لیست زنده + هر دو بدهی (دالر $ و افغانی ؋) -->
+      <div class="fg">
+        <label>تامین‌کننده</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="text" id="b-supp-srch" placeholder="نام تامین‌کننده را بنویس — موجود یا جدید..." oninput="filterBuySupplierOptions(this.value)" onfocus="filterBuySupplierOptions(this.value)" autocomplete="off"/>
+          <button type="button" onclick="clearBuySupp()" class="btn bsec" style="padding:7px 10px">✕</button>
+        </div>
+        <div id="b-supp-dd" class="ddrop" style="display:none"></div>
+        <div id="b-supp-pick" class="ib ok" style="display:none;margin-top:6px;font-size:10.5px"></div>
+        <input type="hidden" id="b-supp-sel"/>
+        <div style="font-size:10px;color:var(--t3);margin-top:4px">💡 بخشی از نام را بنویس تا فیلتر شود؛ اگر نام کاملاً تازه باشد، هنگام ثبت خرید اتومات در دفتر تامین‌کنندگان ساخته می‌شود.</div>
+      </div>
       <div class="row2">
         <div class="fg"><label>واحد پول</label>
           <select id="b-currency" onchange="onBuyCurrencyChange()">
@@ -3943,13 +3954,8 @@ function getProductModels(){
 }
 
 function populateDropdowns(){
-  const bs=document.getElementById("b-supp");
-  if(bs) bs.innerHTML='<option value="">— تامین‌کننده —</option>'+
-    SUPPLIERS.map(s=>{
-      // بدهی فقط وقتی نمایش داده می‌شود که واقعاً بیشتر از صفر باشد
-      const bal=+(S.suppMap[s.id]?.bal||0);
-      return `<option value="${s.id}">${s.n}${bal>0?" | "+usd(bal):""}</option>`;
-    }).join("");
+  // تامین‌کننده خرید مواد: جستجوی تایپی + لیست زنده با هر دو بدهی (دالر/افغانی)
+  fillBuySupplierSelect();
     
   // محصولات — نام کامل (مدل + سایز) از جدول products
   const prodNames=getProductNames();
@@ -7078,6 +7084,8 @@ function updateBuyItem(index,field,value){
 async function initBuyModal(){
   // فهرست مواد همیشه از mat_stock تازه خوانده می‌شود تا ماده تازه‌اضافه‌شده فوراً در dropdown بیاید
   await refreshStockMap();
+  // بدهی تامین‌کنندگان هم تازه خوانده می‌شود تا لیست/برچسب و محاسبه بدهی روی عدد درست باشد
+  await refreshSuppMap();
   document.getElementById("b-date").value=today();
   document.getElementById("b-bill").value="";
   document.getElementById("b-voucher").value="";
@@ -7085,6 +7093,9 @@ async function initBuyModal(){
   document.getElementById("b-rate").value=S.usdRate;
   document.getElementById("b-paid").value="";
   document.getElementById("buy-msg").innerHTML="";
+  // تامین‌کننده: فیلد پاک می‌شود و لیست جستجو با بدهی تازه (دالر + افغانی) بارگذاری می‌شود
+  clearBuySupp();
+  fillBuySupplierSelect(true);
   _buyItems=[];_buyItemIdx=0;
   addBuyItem();
   refreshBuyVoucher();
@@ -7200,6 +7211,108 @@ function supplierIdToInt(raw){
   const digits=String(raw).replace(/[^0-9]/g,"");
   return digits?parseInt(digits,10):null;
 }
+// شناسه عددی تامین‌کننده برای ستون integer جدول purchases
+// شناسه‌های محلی (sup_xxx) هیچ عدد معتبری ندارند → null تا با نام تطبیق داده شوند
+function buySupplierIdInt(raw){
+  const s=String(raw===null||raw===undefined?"":raw).trim();
+  if(!s) return null;
+  if(/^sup_/i.test(s)) return null;
+  return supplierIdToInt(s);
+}
+// ── تامین‌کننده خرید مواد: جستجوی تایپی + لیست زنده + هر دو بدهی (دالر $ و افغانی ؋) ──
+// منبع لیست همان دفتر یکپارچه صندوق است تا هر تامین‌کننده‌ای که در خرید ثبت شده هم دیده شود.
+let _buySuppList=[];
+let _buySuppPick=null; // {id,n,bal,balAfn} — id خالی یعنی تامین‌کننده جدید
+// برچسب متنی هر تامین‌کننده: «نام | $ بدهی دالری | ؋ بدهی افغانی»
+function buySuppLabel(s){
+  const balUsd=+((s&&s.bal)||0), balAfn=+((s&&s.balAfn)||0);
+  return String((s&&s.n)||"—")+" | "+usd(balUsd)+" | "+afn(balAfn);
+}
+// بدهی دالری و افغانی همیشه با هم — برای برچسب پیش‌نمایش
+function buySuppDebtLine(s){
+  const balUsd=+((s&&s.bal)||0), balAfn=+((s&&s.balAfn)||0);
+  return `بدهی دالری: <b>${escHTML(usd(balUsd))}</b> — بدهی افغانی: <b>${escHTML(afn(balAfn))}</b>`;
+}
+async function fillBuySupplierSelect(force){
+  const inp=document.getElementById("b-supp-srch");
+  if(!inp) return;
+  let data=null;
+  try{ data=await loadSupplierUnified(force); }catch(e){}
+  const list=(data&&Array.isArray(data.list))?data.list
+    :((typeof SUPPLIERS!=="undefined"&&Array.isArray(SUPPLIERS))
+      ?SUPPLIERS.map(s=>{
+          const m=(S.suppMap&&S.suppMap[s.id])||{};
+          return {id:s.id,n:s.n,bal:+(m.bal||0),balAfn:+(m.balAfn||0)};
+        })
+      :[]);
+  _buySuppList=list;
+  filterBuySupplierOptions(inp.value||"");
+}
+// فیلتر زنده بر اساس بخشی از نام — اگر متن با انتخاب قبلی یکی نباشد، انتخاب پاک می‌شود
+function filterBuySupplierOptions(q){
+  const dd=document.getElementById("b-supp-dd");
+  const inp=document.getElementById("b-supp-srch");
+  if(!dd||!inp) return;
+  const typed=String((q===undefined||q===null)?inp.value:q).trim();
+  const qq=normNameKey(typed);
+  if(_buySuppPick&&normNameKey(_buySuppPick.n)!==qq) setBuySuppPick(null);
+  const list=_buySuppList||[];
+  // با تایپ بخشی از نام، فقط همان‌ها می‌مانند (تا ۲۰ ردیف)
+  const res=(qq?list.filter(s=>normNameKey(s.n).includes(qq)):list).slice(0,20);
+  const exact=!!qq&&list.some(s=>normNameKey(s.n)===qq);
+  const rows=res.map(s=>{
+    // هر دو بدهی نمایش داده می‌شود: دالری ($) و افغانی (؋)
+    const debts=`<span class="bb bbl">${escHTML(usd(+(s.bal||0)))}</span><span class="bb by2">${escHTML(afn(+(s.balAfn||0)))}</span>`;
+    return `<div class="ddi" title="${escHTML(buySuppLabel(s))}" onclick="pickBuySupp('${escHTML(String(s.id))}')">
+      <span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHTML(String(s.n||"—"))}</span>
+      <div style="display:flex;gap:4px;flex-shrink:0">${debts}</div>
+    </div>`;
+  }).join("");
+  const addRow=(qq&&!exact)
+    ?`<div class="ddi" style="color:var(--gd);font-weight:700" onclick="pickBuySuppNew()">➕ تامین‌کننده جدید: «${escHTML(typed)}» — با ثبت خرید ساخته می‌شود</div>`
+    :"";
+  dd.innerHTML=addRow+rows;
+  // لیست فقط وقتی باز می‌ماند که کاربر داخل فیلد باشد (به‌روزرسانی خودکار، فرم را باز نمی‌کند)
+  dd.style.display=((document.activeElement===inp)&&(addRow||res.length))?"block":"none";
+}
+// انتخاب یک تامین‌کننده از لیست — نام در فیلد می‌نشیند و شناسه در فیلد مخفی ذخیره می‌شود
+function pickBuySupp(id){
+  const s=(_buySuppList||[]).find(x=>String(x.id)===String(id))||null;
+  if(!s) return;
+  const inp=document.getElementById("b-supp-srch"); if(inp) inp.value=String(s.n||"");
+  const dd=document.getElementById("b-supp-dd"); if(dd){dd.style.display="none";dd.innerHTML="";}
+  setBuySuppPick({id:String(s.id||""),n:String(s.n||""),bal:+(s.bal||0),balAfn:+(s.balAfn||0)});
+}
+// تامین‌کننده جدید: همان نام تایپ‌شده — هنگام ثبت خرید در جدول suppliers ساخته می‌شود
+function pickBuySuppNew(){
+  const inp=document.getElementById("b-supp-srch");
+  const nm=String(inp?inp.value:"").trim();
+  if(!nm) return;
+  const dd=document.getElementById("b-supp-dd"); if(dd){dd.style.display="none";dd.innerHTML="";}
+  setBuySuppPick({id:"",n:nm,bal:0,balAfn:0});
+}
+function clearBuySupp(){
+  const inp=document.getElementById("b-supp-srch"); if(inp) inp.value="";
+  const dd=document.getElementById("b-supp-dd"); if(dd){dd.style.display="none";dd.innerHTML="";}
+  setBuySuppPick(null);
+}
+// برچسب پیش‌نمایش: نام + هر دو بدهی (دالری و افغانی)
+function setBuySuppPick(pick){
+  _buySuppPick=pick||null;
+  const hid=document.getElementById("b-supp-sel");
+  if(hid) hid.value=_buySuppPick?String(_buySuppPick.id||""):"";
+  const el=document.getElementById("b-supp-pick");
+  if(!el) return;
+  if(!_buySuppPick){ el.style.display="none"; el.className="ib ok"; el.innerHTML=""; return; }
+  el.style.display="block";
+  if(!_buySuppPick.id){
+    el.className="ib warn";
+    el.innerHTML=`🆕 تامین‌کننده جدید: <b>${escHTML(String(_buySuppPick.n||""))}</b> — با ثبت خرید در دفتر تامین‌کنندگان ساخته می‌شود`;
+  }else{
+    el.className="ib ok";
+    el.innerHTML=`✅ <b>${escHTML(String(_buySuppPick.n||""))}</b> | ${buySuppDebtLine(_buySuppPick)}`;
+  }
+}
 // میانگین متحرک ماده در mat_stock (PATCH و اگر رکورد نبود POST)
 // واحدهای kg / piece / bundle / liter / meter / yard همه یکسان مدیریت می‌شوند
 async function buyApplyStock(mat,kg,unitCostAfn,unit){
@@ -7303,20 +7416,33 @@ async function syncPurchaseEditEffects(oldRow,body){
 async function submitBuy(){
   const msg=document.getElementById("buy-msg");
   const buyBtn=document.getElementById("buy-btn");
-  const sidRaw=document.getElementById("b-supp").value;
+  // تامین‌کننده: نام تایپ‌شده ملاک است — یا از لیست جستجو انتخاب شده یا نام کاملاً تازه است
+  const typedSupp=String(document.getElementById("b-supp-srch")?.value||"").trim();
+  const pickedSupp=_buySuppPick;
+  const sn=typedSupp||String(pickedSupp?.n||"").trim();
+  // شناسه فقط وقتی قطعی است که متن تایپ‌شده با همان تامین‌کننده انتخاب‌شده یکی باشد
+  let sidRaw="";
+  if(sn){
+    const key=normNameKey(sn);
+    if(pickedSupp&&pickedSupp.id&&normNameKey(pickedSupp.n)===key){
+      sidRaw=String(pickedSupp.id);
+    }else{
+      const hit=(_buySuppList||[]).find(s=>normNameKey(s.n)===key);
+      sidRaw=hit?String(hit.id):"";
+    }
+  }
   // supplier_id در دیتابیس integer است → باید عدد یا null برود، نه رشته
-  const sid=supplierIdToInt(sidRaw);
+  let sid=buySupplierIdInt(sidRaw);
   const currency=document.getElementById("b-currency").value==="AFN"?"AFN":"USD";
   const rate=buyCurrencyRate();
   const pAfn=+(document.getElementById("b-paid").value)||0;
-  const sn=SUPPLIERS.find(s=>s.id===sidRaw)?.n||S.suppMap[sidRaw]?.name||"";
 
   // ردیف‌های کاملاً خالی نادیده گرفته می‌شوند؛ هر ردیف نیمه‌کاره خطاست
   const filled=_buyItems.filter(it=>(+it.kg||0)>0||(+it.amount||0)>0);
   const bad=filled.filter(it=>!((+it.kg||0)>0&&(+it.amount||0)>0));
   // نام ماده تایپ‌شدنی است — خالی‌بودن نام مجاز نیست
   const noName=filled.filter(it=>!String(it.material||"").trim());
-  if(!sidRaw){msg.innerHTML='<div class="ib err">تامین‌کننده الزامی است</div>';return;}
+  if(!sn){msg.innerHTML='<div class="ib err">نام تامین‌کننده الزامی است — نام را تایپ کن یا از لیست انتخاب کن</div>';return;}
   if(!filled.length){msg.innerHTML='<div class="ib err">حداقل یک جنس با مقدار و مبلغ بیشتر از صفر لازم است</div>';return;}
   if(noName.length){msg.innerHTML='<div class="ib err">نام ماده برای هر قلم الزامی است</div>';return;}
   if(bad.length){msg.innerHTML='<div class="ib err">در هر قلم، مقدار و مبلغ باید بیشتر از صفر باشد</div>';return;}
@@ -7352,6 +7478,26 @@ async function submitBuy(){
 
   buyBtn.disabled=true;buyBtn.textContent="در حال ذخیره...";
   window._lastSBError=null;
+
+  // تامین‌کننده تازه: همین حالا در جدول suppliers ساخته می‌شود تا شناسه‌اش برای خرید/بدهی ثبت شود
+  if(sn&&!sidRaw){
+    try{ await ensureSupplierRecord(sn); }catch(e){}
+    try{
+      const uni=await loadSupplierUnified(true);
+      const hit=((uni&&uni.list)||[]).find(e=>normNameKey(e.n)===normNameKey(sn));
+      if(hit&&hit.id) sidRaw=String(hit.id);
+    }catch(e){}
+    // اگر شناسه محلی بود (sup_xxx / sN)، شناسه عددی واقعی جدول suppliers با همین نام پیدا می‌شود
+    if(sidRaw&&buySupplierIdInt(sidRaw)===null){
+      try{
+        const dbSupp=await sbGetQuiet("suppliers","?select=id,name&limit=1000");
+        const key=normNameKey(sn);
+        const hit=(Array.isArray(dbSupp)?dbSupp:[]).find(r=>normNameKey(r?.name||r?.name_fa||r?.supplier_name)===key);
+        if(hit&&/^\d+$/.test(String(hit.id))) sidRaw=String(parseInt(hit.id,10));
+      }catch(e){}
+    }
+    sid=buySupplierIdInt(sidRaw);
+  }
 
   // شماره حواله/رسید — همه اقلام این خرید (یک بل) همین حواله را می‌گیرند
   const voucher=(document.getElementById("b-voucher").value||"").trim()
@@ -7410,6 +7556,8 @@ async function submitBuy(){
   await refreshStockMap();await refreshSuppMap();
   // دفتر یکپارچه تامین‌کنندگان تازه شود تا خرید جدید و بدهی‌اش همه‌جا دیده شود
   _suppUnifiedCache=null;
+  // لیست جستجوی تامین‌کننده در مودال خرید هم با بدهی تازه بازسازی می‌شود
+  fillBuySupplierSelect(true);
   buyBtn.disabled=false;buyBtn.textContent="ثبت خرید ✓";
 
   // در صورت خطای جزئی فقط اقلام ذخیره‌نشده در فارم می‌مانند تا دوباره ثبت نشوند
