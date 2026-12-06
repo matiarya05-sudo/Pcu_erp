@@ -1688,8 +1688,11 @@ notify pgrst, 'reload schema';</pre>
         <div class="fg"><label>تاریخ</label><input id="s-date"/></div>
         <div class="fg"><label>شماره بل</label><input id="s-bill"/></div>
       </div>
-      <div class="fg"><label>جستجوی مشتری (۱۲۴ مشتری)</label>
-        <input id="s-csrch" placeholder="نام یا ولایت..." oninput="searchCust(this.value)" onfocus="searchCust(this.value)"/>
+      <div class="fg"><label>جستجوی مشتری</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="s-csrch" placeholder="نام یا ولایت..." oninput="searchCust(this.value)" onfocus="searchCust(this.value)" autocomplete="off"/>
+          <button type="button" onclick="clearSaleCust()" class="btn bsec" style="padding:7px 10px">✕</button>
+        </div>
       </div>
       <div id="cust-dd" class="ddrop" style="display:none"></div>
       <div id="cust-sel" style="display:none" class="ib ok"></div>
@@ -1933,8 +1936,9 @@ notify pgrst, 'reload schema';</pre>
           <option value="partner_withdraw">🤝 برداشت شریک</option>
           <option value="employee_pay">👷 معاش / پیش‌پرداخت کارمند</option>
           <option value="loan_out">🏦 قرض داده شده</option>
+          <option value="supplier_prepay">🏭 پرداخت بدهی / حساب تامین‌کننده</option>
+          <option value="raw_purchase">📦 خرید نقدی مواد خام</option>
           <option value="other_out">📋 سایر</option>
-          <option value="supplier_prepay">🏭 پیش‌پرداخت به تامین‌کننده</option>
         </select>
       </div>
       <div class="fg" id="c-expcat-wrap" style="display:none">
@@ -1960,8 +1964,39 @@ notify pgrst, 'reload schema';</pre>
         <label>موضوع جدید را بنویس</label>
         <input id="c-custom-type" placeholder="مثال: حواله، کمک، تعمیرات..." oninput="syncCustomType()"/>
       </div>
-      <div id="c-cust-wrap" style="display:none; margin-bottom:10px;"><label class="lbl">انتخاب مشتری</label><select id="c-cust-sel" class="inp"></select></div>
-      <div id="c-supp-wrap" style="display:none; margin-bottom:10px;"><label class="lbl">انتخاب تامین‌کننده</label><select id="c-supp-sel" class="inp"></select></div>
+      <!-- انتخاب مشتری با جستجوی تایپی (نام / ولایت / شماره) -->
+      <div id="c-cust-wrap" style="display:none; margin-bottom:10px;">
+        <label class="lbl">انتخاب مشتری (جستجو تایپی)</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="c-cust-srch" class="inp" placeholder="نام یا ولایت مشتری را بنویس..." oninput="searchCashCust(this.value)" autocomplete="off"/>
+          <button type="button" onclick="clearCashCust()" class="btn bsec" style="padding:7px 10px">✕</button>
+        </div>
+        <div id="c-cust-dd" class="ddrop" style="display:none"></div>
+        <div id="c-cust-pick" class="ib ok" style="display:none;margin-top:6px"></div>
+        <input type="hidden" id="c-cust-sel"/>
+      </div>
+      <!-- انتخاب تامین‌کننده با جستجو + بدهی زنده دالری/افغانی -->
+      <div id="c-supp-wrap" style="display:none; margin-bottom:10px;">
+        <label class="lbl" id="c-supp-lbl">انتخاب تامین‌کننده (بدهی زنده)</label>
+        <input id="c-supp-srch" class="inp" placeholder="جستجوی نام تامین‌کننده..." oninput="filterCashSupplierOptions(this.value)" autocomplete="off" style="margin-bottom:6px"/>
+        <select id="c-supp-sel" class="inp" onchange="showCashSupplierDebt()"></select>
+        <div id="c-supp-info" class="ib info" style="display:none;margin-top:6px;font-size:10.5px"></div>
+      </div>
+      <!-- خرید نقدی مواد خام: ماده، مقدار و بهای واحد -->
+      <div id="c-raw-wrap" style="display:none; margin-bottom:10px;">
+        <div class="fg"><label>ماده خام</label>
+          <select id="c-raw-mat" onchange="updateRawPurchaseInfo()"></select>
+        </div>
+        <div class="row2">
+          <div class="fg"><label>مقدار</label>
+            <input type="number" inputmode="decimal" id="c-raw-qty" min="0" step="0.01" placeholder="0" oninput="updateRawPurchaseInfo()"/>
+          </div>
+          <div class="fg"><label id="c-raw-price-lbl">بهای واحد (؋)</label>
+            <input type="number" inputmode="decimal" id="c-raw-price" min="0" step="0.01" placeholder="0" oninput="updateRawPurchaseInfo()"/>
+          </div>
+        </div>
+        <div id="c-raw-info" class="ib info" style="font-size:10.5px"></div>
+      </div>
       <div id="c-emp-wrap" style="display:none; margin-bottom:10px;"><label class="lbl">انتخاب کارمند</label><select id="c-emp-sel" class="inp"></select></div>
       <div class="fg"><label>شرح / توضیح</label>
         <input id="c-desc" placeholder="مثال: موجودی افتتاحیه، حواله از غزنی..."/>
@@ -2599,7 +2634,10 @@ notify pgrst, 'reload schema';</pre>
       <!-- جستجوی مشتری -->
       <div class="fg">
         <label>جستجوی مشتری</label>
-        <input id="cp-csrch" placeholder="نام یا ولایت..." oninput="searchCustCollect(this.value)" autocomplete="off"/>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="cp-csrch" placeholder="نام یا ولایت..." oninput="searchCustCollect(this.value)" autocomplete="off"/>
+          <button type="button" onclick="clearCustCollect()" class="btn bsec" style="padding:7px 10px">✕</button>
+        </div>
       </div>
       <div id="cp-cust-dd" class="ddrop" style="display:none"></div>
       <div id="cp-cust-sel" class="ib ok" style="display:none"></div>
@@ -3770,8 +3808,10 @@ const CASH_OUT_KIND=[
   {value:"partner_withdraw",label:"برداشت شریک",icon:"🤝"},
   {value:"employee_pay",label:"معاش / پیش‌پرداخت کارمند",icon:"👷"},
   {value:"loan_out",label:"قرض داده شده",icon:"🏦"},
+  // پرداخت به تامین‌کننده و خرید نقدی مواد خام — هر دو از صندوق کم می‌شوند
+  {value:"supplier_prepay",label:"پرداخت بدهی / حساب تامین‌کننده",icon:"🏭"},
+  {value:"raw_purchase",label:"خرید نقدی مواد خام",icon:"📦"},
   {value:"other_out",label:"سایر",icon:"📋"},
-  {value:"supplier_prepay",label:"پیش‌پرداخت به تامین‌کننده",icon:"🏭"},
 ];
 const CASH_OUT=CASH_OUT_KIND.map(k=>k.label);
 // نرخ مرجع (استاندارد) سرباری فی درجن — برای مقایسه با مصرف واقعی فی درجن
@@ -3979,6 +4019,239 @@ function normalizeProductName(name,size){
   return (cleanName+" "+sizeNorm).trim();
 }
 
+// ══════════════════════════════════════════════════════════════════════
+// هسته مشترک حساب اشخاص — منبع واحد برای مشتریان، وصول مطالبات، فروش،
+// تامین‌کنندگان و داشبورد (تا هیچ صفحه‌ای عدد متفاوت نشان ندهد)
+// ══════════════════════════════════════════════════════════════════════
+
+// یکسان‌سازی نام برای تطبیق: «ي↔ی» ، «ك↔ک» ، «ة/ۀ↔ه» ، «أ/إ/آ↔ا» و فاصله‌های اضافی
+function normNameKey(v){
+  return _normTidy(toEnDigits(String(v??"")))
+    .replace(/ي/g,"ی").replace(/ك/g,"ک")
+    .replace(/[ۀة]/g,"ه")
+    .replace(/[أإآ]/g,"ا")
+    .replace(/ؤ/g,"و").replace(/ئ/g,"ی")
+    .replace(/[\u200b-\u200f\u202a-\u202e]/g," ")
+    .replace(/\s+/g," ").trim();
+}
+// آیا دو نام یک شخص هستند؟
+function sameName(a,b){const x=normNameKey(a),y=normNameKey(b);return !!x&&x===y;}
+// هش پایدار برای ساختن شناسه‌ی اسمی (وقتی ردیف بدهی وجود ندارد)
+function _strHash(s){
+  let h=0;const str=String(s||"");
+  for(let i=0;i<str.length;i++){h=((h<<5)-h)+str.charCodeAt(i);h|=0;}
+  return Math.abs(h)||1;
+}
+
+// ── دفتر مشتری ──
+// همه‌ی منابع پول مشتری یک‌جا خوانده می‌شود:
+//   • sales               → کل فروش و پرداختی فاکتور
+//   • collection_payments → وصول‌های ثبت‌شده در جدول وصول
+//   • cash_ledger (ورودی افغانی) → وصولی‌هایی که در شرح/نوع آن نام مشتری است
+let _custLedgerCache=null;
+async function loadCustomerLedger(force){
+  if(!force&&_custLedgerCache&&(Date.now()-_custLedgerCache.at)<20000) return _custLedgerCache;
+  const [sales,collects,cashRows]=await Promise.all([
+    sbGet("sales","?select=id,cust_id,cust_name,province,total,paid,remaining"),
+    sbGetQuiet("collection_payments","?select=cust_id,cust_name,province,amount"),
+    sbGetQuiet("cash_ledger","?select=id,date,category,type,description,amount_in,currency&category=eq.in&order=id.desc&limit=2000")
+  ]);
+  const data={sales:sales||[],collects:collects||[],cash:cashRows||[]};
+  const led={at:Date.now(),data,maps:buildCustBalanceMaps(data)};
+  _custLedgerCache=led;
+  return led;
+}
+// فهرست شناسه/نام مشتریان برای تطبیق ردیف‌های دیتابیس
+function _custIdIndex(){
+  const byId={},byName={};
+  CUSTOMERS.forEach(c=>{
+    const cid=String(c.id??"").trim();
+    if(cid) byId[cid]=c;
+    const k=normNameKey(c.n);
+    if(k&&!byName[k]) byName[k]=cid;
+  });
+  return {byId,byName};
+}
+// جمع‌های هر مشتری — یک بار محاسبه، بعد برای همه ردیف‌ها استفاده می‌شود
+function buildCustBalanceMaps(data){
+  const {byId,byName}=_custIdIndex();
+  const resolve=(row)=>{
+    if(!row) return null;
+    const rid=String(row.cust_id??"").trim();
+    if(rid&&byId[rid]) return rid;                 // تطبیق با شناسه
+    const rn=normNameKey(row.cust_name||row.customer_name||"");
+    if(rn&&byName[rn]) return byName[rn];          // تطبیق با نام (ي/ك و فاصله یکسان‌شده)
+    return null;
+  };
+  const sales={},collects={},cash={};
+  const bump=(m,k,f,v)=>{if(!k)return;if(!m[k])m[k]={total:0,paid:0,collected:0};m[k][f]=(m[k][f]||0)+(+v||0);};
+  (data.sales||[]).forEach(r=>{const k=resolve(r);if(!k)return;bump(sales,k,"total",r.total);bump(sales,k,"paid",r.paid);});
+  (data.collects||[]).forEach(r=>{const k=resolve(r);if(!k)return;bump(collects,k,"collected",r.amount);});
+  const names=Object.keys(byName);
+  (data.cash||[]).forEach(r=>{
+    if(String(r.category||"in")!=="in") return;
+    if(String(r.currency||"AFN").toUpperCase()!=="AFN") return;
+    const txt=normNameKey(String(r.type||"")+" | "+String(r.description||""));
+    if(!txt) return;
+    const hit=names.find(nk=>txt===nk||txt.includes("مشتری: "+nk)||txt.endsWith(" "+nk)||txt.startsWith(nk+" "));
+    if(!hit) return;
+    bump(cash,byName[hit],"collected",r.amount_in);
+  });
+  return {sales,collects,cash,resolve};
+}
+// حساب کامل یک مشتری: بدهی اول دوره + فروش − وصول (جدول وصول + صندوق)
+function calcCustomerBalance(cust,maps){
+  const key=String(cust?.id??"").trim();
+  const salesM=maps?.sales||{};
+  const colM=maps?.collects||{};
+  const cashM=maps?.cash||{};
+  const opening=+(cust?.ob||0);
+  const totalSales=+((salesM[key]||{}).total||0);
+  const salesPaid=+((salesM[key]||{}).paid||0);
+  const fromCollections=+((colM[key]||{}).collected||0);
+  const fromCash=+((cashM[key]||{}).collected||0);
+  // sales.paid خودش شامل وصولی‌های اپ است و cash همان وصولی‌ها را دارد → بزرگ‌ترین را می‌گیریم
+  // تا هیچ وصولی دوبار شمرده نشود و وصولی‌های جدول وصول هم اضافه بمانند
+  const collected=+(fromCollections+Math.max(salesPaid,fromCash)).toFixed(2);
+  const remaining=Math.max(0,+(opening+totalSales-collected).toFixed(2));
+  return {opening,totalSales,salesPaid,collected,remaining,
+    fromCollections:+fromCollections.toFixed(2),fromCash:+fromCash.toFixed(2)};
+}
+// ⬅ تابع رسمی و مشترک: حساب واقعی مشتری (همه صفحات از همین استفاده می‌کنند)
+async function getCustomerBalance(customer){
+  if(!customer) return {opening:0,totalSales:0,salesPaid:0,collected:0,remaining:0,fromCollections:0,fromCash:0};
+  const led=await loadCustomerLedger();
+  return calcCustomerBalance(customer,led.maps);
+}
+// نقشه‌ی حساب همه مشتریان (برای جدول‌ها و لیست‌های انتخابی)
+async function getCustomerBalances(force){
+  const led=await loadCustomerLedger(force);
+  const map={};
+  CUSTOMERS.forEach(c=>{map[String(c.id)]=calcCustomerBalance(c,led.maps);});
+  window._custBalMap=map;
+  return map;
+}
+
+// ── دفتر تامین‌کننده ──
+// منبع واحد: supplier_balances ∪ جدول suppliers ∪ settings/suppliers_data ∪ پیش‌فرض‌ها ∪ نام‌های خریدها
+// به همین دلیل هر تامین‌کننده‌ای که در «خرید مواد» ثبت شود، هم در لیست و هم در داشبورد دیده می‌شود.
+let _suppUnifiedCache=null;
+async function loadSupplierUnified(force){
+  if(!force&&_suppUnifiedCache&&(Date.now()-_suppUnifiedCache.at)<15000) return _suppUnifiedCache.data;
+  const [balRows,dbRows,setRows,purRows]=await Promise.all([
+    sbGet("supplier_balances","?select=supplier_id,supplier_name,balance_usd,balance_afn"),
+    sbGetQuiet("suppliers","?select=*"),
+    sbGetQuiet("settings","?key=eq.suppliers_data"),
+    sbGetQuiet("purchases","?select=id,supplier_id,supplier_name")
+  ]);
+  const list=[],byKey=new Map();
+  const ensure=(name,id)=>{
+    const nm=String(name||"").trim();
+    const key=normNameKey(nm);
+    if(!key) return null;
+    let e=byKey.get(key);
+    if(!e){
+      e={id:"",n:nm,bal:0,balAfn:0,inBalance:false,inDb:false,inPurchase:false};
+      list.push(e);byKey.set(key,e);
+    }
+    if(id!==undefined&&id!==null&&String(id).trim()!==""&&!e.id) e.id=String(id).trim();
+    return e;
+  };
+  // ۱) همه ردیف‌های جدول بدهی — هیچ‌کدام نباید از لیست بیفتد
+  (balRows||[]).forEach(r=>{
+    const e=ensure(r?.supplier_name,r?.supplier_id);
+    if(!e) return;
+    e.inBalance=true;
+    e.bal=+((+e.bal)+(+r.balance_usd||0)).toFixed(2);
+    e.balAfn=+((+e.balAfn)+(+r.balance_afn||0)).toFixed(2);
+  });
+  // ۲) جدول suppliers در Supabase (اگر وجود داشته باشد)
+  (Array.isArray(dbRows)?dbRows:[]).forEach(r=>{
+    const e=ensure(r?.name||r?.name_fa||r?.supplier_name||r?.title,r?.id);
+    if(e) e.inDb=true;
+  });
+  // ۳) نسخه پشتیبان در settings
+  let setList=[];
+  try{ setList=JSON.parse(((Array.isArray(setRows)&&setRows[0]?.value)||"[]"))||[]; }catch(e){ setList=[]; }
+  (Array.isArray(setList)?setList:[]).forEach(r=>{
+    const e=ensure(r?.n||r?.name,r?.id);
+    if(e) e.inDb=true;
+  });
+  // ۴) فهرست پیش‌فرض برنامه (کپی می‌گیریم تا همگام‌سازی پایین حلقه را خراب نکند)
+  SUPPLIERS.slice().forEach(s=>{
+    const e=ensure(s?.n,s?.id);
+    if(e) e.inDb=true;
+  });
+  // ۵) نام‌های ثبت‌شده در خریدها — تامین‌کننده تازه هرگز گم نمی‌شود
+  (Array.isArray(purRows)?purRows:[]).forEach(r=>{
+    const e=ensure(r?.supplier_name,null);
+    if(e) e.inPurchase=true;
+  });
+  // شناسه پایدار برای کسانی که هنوز ردیف بدهی ندارند
+  list.forEach(e=>{
+    if(!e.id) e.id="sup_"+_strHash(normNameKey(e.n)).toString(36);
+    e.bal=+(+e.bal||0);
+    e.balAfn=+(+e.balAfn||0);
+  });
+  // بزرگ‌ترین بدهی اول
+  const rate=+S.usdRate||68;
+  list.sort((a,b)=>{
+    const va=(a.balAfn||0)+(a.bal||0)*rate, vb=(b.balAfn||0)+(b.bal||0)*rate;
+    if(vb!==va) return vb-va;
+    return normNameKey(a.n).localeCompare(normNameKey(b.n),"fa");
+  });
+  const totUsd=+list.reduce((a,e)=>a+(+e.bal||0),0).toFixed(2);
+  const totAfn=+list.reduce((a,e)=>a+(+e.balAfn||0),0).toFixed(2);
+  // همگام‌سازی فهرست سراسری SUPPLIERS تا خرید/صندوق/پرداخت هم همین لیست را ببینند
+  if(list.length){
+    const merged=list.map(e=>({id:e.id,n:e.n}));
+    SUPPLIERS.length=0;
+    merged.forEach(x=>SUPPLIERS.push(x));
+  }
+  const data={list,totUsd,totAfn};
+  _suppUnifiedCache={at:Date.now(),data};
+  return data;
+}
+// پیدا کردن تامین‌کننده با شناسه — اول کش یکپارچه، بعد فهرست سراسری
+function findSupplierById(id){
+  const sid=String(id??"").trim();
+  if(!sid) return null;
+  const e=(_suppUnifiedCache?.data?.list||[]).find(x=>String(x.id)===sid);
+  if(e) return {id:e.id,n:e.n,bal:e.bal,balAfn:e.balAfn};
+  const g=SUPPLIERS.find(s=>String(s.id)===sid);
+  return g?{id:g.id,n:g.n,bal:0,balAfn:0}:null;
+}
+// ثبت تامین‌کننده‌ی جدید هنگام ذخیره خرید — در جدول suppliers و (پشتیبان) settings
+const _suppPersistSeen={};
+async function ensureSupplierRecord(name){
+  const nm=String(name||"").trim();
+  const key=normNameKey(nm);
+  if(!key) return false;
+  if(_suppPersistSeen[key]) return true;
+  _suppPersistSeen[key]=true;
+  try{
+    const rows=await sbGetQuiet("suppliers","?select=id,name&limit=1000");
+    if(Array.isArray(rows)){
+      const exists=rows.some(r=>normNameKey(r?.name||r?.name_fa||r?.supplier_name)===key);
+      if(!exists) await sbPostQuiet("suppliers",{name:nm});
+    }
+  }catch(e){}
+  try{
+    const rows=await sbGetQuiet("settings","?key=eq.suppliers_data");
+    let list=[];
+    try{ list=JSON.parse(((Array.isArray(rows)&&rows[0]?.value)||"[]"))||[]; }catch(e){ list=[]; }
+    if(!Array.isArray(list)) list=[];
+    if(!list.some(x=>normNameKey(x?.n||x?.name)===key)){
+      list.push({id:"sd"+_strHash(key).toString(36),n:nm});
+      const val=JSON.stringify(list);
+      if(Array.isArray(rows)&&rows.length) await sbPatch("settings",{value:val,updated_at:new Date().toISOString()},"?key=eq.suppliers_data");
+      else await sbPost("settings",{key:"suppliers_data",value:val});
+    }
+  }catch(e){}
+  _suppUnifiedCache=null;
+  return true;
+}
+
 // ── Navigation ──
 const PAGE_TITLES={dash:"داشبورد",sales:"فروش",orders:"فرمایشات",products:"مدیریت محصولات",buy:"خرید مواد",prod:"تولید",
   stock:"انبار مواد",cust:"مشتریان",supp:"تامین‌کنندگان",cash:"صندوق چندارزی",
@@ -4102,13 +4375,14 @@ async function renderDash(){
   }
 
   // ── داشبورد Admin — همه اطلاعات مالی ──
-  const [salesData,prodData,cashData,suppRows,expRows,cashBalRows]=await Promise.all([
+  const [salesData,prodData,cashData,suppUnified,expRows,cashBalRows,custLedger]=await Promise.all([
     sbGet("sales","?select=id,total,remaining,cogs,dozen,product,province,date"),
     sbGet("production","?select=product,dozen,mat_cogs,total_wage,wage_rate,voucher_no,worker,date"),
     sbGet("cash_ledger","?select=category,amount_in,amount_out,currency"),
-    sbGet("supplier_balances","?select=balance_usd,balance_afn"),
+    loadSupplierUnified(),
     sbGet("expenses","?select=amount"),
     sbGet("cash_balances","?select=afn&order=id.asc&limit=1"),
+    loadCustomerLedger(),
   ]);
   // فقط اگر همه null برگشت → واقعاً قطع است
   if(salesData===null && prodData===null && cashData===null){setSyncOff();return;}
@@ -4131,11 +4405,12 @@ async function renderDash(){
   // موجودی افتتاحیه/دستی افغانی + گردش افغانی دفتر صندوق
   const afnBase=+(cashBalRows?.[0]?.afn||0)||0;
   const cash=afnBase+cashIn-cashOut;
-  const custOB=CUSTOMERS.reduce((a,c)=>a+(c.ob||0),0);
-  const custNew=(salesData||[]).reduce((a,r)=>a+(+r.remaining||0),0);
-  const suppUSD=(suppRows||[]).reduce((a,r)=>a+(+r.balance_usd||0),0);
-  // همان «جمع بدهی افغانی (؋)» صفحه تامین‌کنندگان
-  const suppAFN=(suppRows||[]).reduce((a,r)=>a+(+r.balance_afn||0),0);
+  // طلبات مشتریان — با همان هسته مشترک (بدهی اول دوره + فروش − وصول)
+  const custTotal=CUSTOMERS.reduce((a,c)=>a+calcCustomerBalance(c,custLedger?.maps).remaining,0)
+    + (salesData||[]).filter(r=>!(custLedger&&custLedger.maps&&custLedger.maps.resolve(r))).reduce((a,r)=>a+(+r.remaining||0),0);
+  // بدهی تامین‌کنندگان — همان منبع صفحه تامین‌کنندگان (یک عدد، در هر دو صفحه)
+  const suppUSD=+(suppUnified?.totUsd||0);
+  const suppAFN=+(suppUnified?.totAfn||0);
   const suppCombinedAfn=suppUSD*S.usdRate+suppAFN;
   const invVal=Object.values(S.stockMap).reduce((a,m)=>a+(m.kg*m.avgCost),0);
   const expTotal=(expRows||[]).reduce((a,r)=>a+(+r.amount||0),0);
@@ -4148,17 +4423,22 @@ async function renderDash(){
 
   document.getElementById("dash-kpis").innerHTML=[
     {l:"موجودی نقد",v:afn(cash),s:"افغانی",c:"gd",e:"💵"},
-    {l:"طلبات مشتریان",v:afn(custOB+custNew),s:"۱۲۴ مشتری",c:"bl",e:"👥"},
+    {l:"طلبات مشتریان",v:afn(custTotal),s:"۱۲۴ مشتری",c:"bl",e:"👥"},
     {l:"سود ناخالص",v:afn(gp),s:ts>0?Math.round(gp/ts*100)+"% حاشیه":"—",c:"gr",e:"💹"},
-    {l:"بدهی تامین‌کنندگان",v:`${(+suppUSD).toFixed(2)} $ <span style="font-size:13px;color:var(--og);font-weight:700">+ ${(+suppAFN).toLocaleString()} ؋</span>`,s:"جمع به افغانی: "+afn(suppCombinedAfn),c:"rd",e:"🏭"},
+    {l:"بدهی تامین‌کنندگان",v:`${usd(suppUSD)} <span style="font-size:13px;color:var(--og);font-weight:700">+ ${afn(suppAFN)}</span>`,s:"جمع به افغانی: "+afn(suppCombinedAfn),c:"rd",e:"🏭"},
     {l:"سود خالص",v:afn(np),s:"COGS شامل اجرت است",c:np>=0?"gr":"rd",e:"📊"},
     {l:"مصارف شرکت",v:afn(expTotal),s:"اطلاعاتی — بدون تأثیر بر سود",c:"gd",e:"💸"},
     {l:"ارزش موجودی",v:afn(invVal),s:"میانگین متحرک",c:"tl",e:"📦"},
   ].map(k=>`<div class="kc ${k.c}"><div class="ke">${k.e}</div><div class="kl">${k.l}</div><div class="kv">${k.v}</div>${k.s?`<div class="ks">${k.s}</div>`:""}</div>`).join("");
 
   const pm={};
-  CUSTOMERS.forEach(c=>pm[c.p]=(pm[c.p]||0)+c.ob);
-  (salesData||[]).forEach(s=>{if(s.remaining) pm[s.province]=(pm[s.province]||0)+(+s.remaining);});
+  // بدهی هر ولایت از همان هسته مشترک (نه جمع ساده ob + remaining فاکتورها)
+  CUSTOMERS.forEach(c=>{
+    const rem=calcCustomerBalance(c,custLedger?.maps).remaining;
+    if(c.p) pm[c.p]=(pm[c.p]||0)+rem;
+  });
+  (salesData||[]).filter(r=>!(custLedger&&custLedger.maps&&custLedger.maps.resolve(r)))
+    .forEach(s=>{if(s.province) pm[s.province]=(pm[s.province]||0)+(+s.remaining||0);});
   const pa=Object.entries(pm).sort((a,b)=>b[1]-a[1]);
   const mx=pa[0]?.[1]||1;
   document.getElementById("prov-chart").innerHTML=pa.map(([p,v])=>`
@@ -4479,13 +4759,9 @@ function renderSalesRows(list){
 let _colView="city", _colQ="", _colProv="";
 let _cpCust=null, _coCust=null;
 
-// بدهی هر مشتری = موجودی اول + مجموع باقی فاکتورهای فروش
-function collectDebtOf(cust,salesRows){
-  const name=(cust?.n||"").trim();
-  const rem=(salesRows||[])
-    .filter(s=>(s.cust_name||"").trim()===name)
-    .reduce((a,s)=>a+(+s.remaining||0),0);
-  return Math.max(0,(+cust?.ob||0)+rem);
+// بدهی هر مشتری = هسته مشترک حساب (موجودی اول + فروش − وصول جدول وصول − وصولی صندوق)
+function collectDebtOf(cust,maps){
+  return calcCustomerBalance(cust,maps||{}).remaining;
 }
 function collectPayments(cashRows){
   // وصول نقدی و پیش‌پرداخت مشتری هر دو پول دریافتی‌اند و در تاریخچه وصول نمایش داده می‌شوند
@@ -4502,13 +4778,14 @@ function collectPayInfo(r){
 const _colBadge=debt=>debt>0?'<span class="bb br2">بدهکار</span>':'<span class="bb bg2">تسویه ✅</span>';
 
 async function renderCollect(){
-  const [salesRows,cashRows]=await Promise.all([
-    sbGet("sales","?select=id,cust_name,province,date,total,paid,remaining&order=date.asc,id.asc"),
+  const [led,cashRows]=await Promise.all([
+    loadCustomerLedger(),
     sbGet("cash_ledger","?category=eq.in&order=id.desc&limit=300")
   ]);
-  const sales=salesRows||[];
   const pays=collectPayments(cashRows);
-  const totalDebt=CUSTOMERS.reduce((a,c)=>a+collectDebtOf(c,sales),0);
+  // طلبات از هسته مشترک — وصولی‌های صندوق هم کسر شده‌اند (همان عدد صفحه مشتریان و داشبورد)
+  const totalDebt=CUSTOMERS.reduce((a,c)=>a+calcCustomerBalance(c,led.maps).remaining,0)
+    + (led.data.sales||[]).filter(r=>!led.maps.resolve(r)).reduce((a,r)=>a+(+r.remaining||0),0);
   const month=today().slice(0,7);
   const monthRecv=pays.filter(p=>String(p.date||"").slice(0,7)===month)
     .reduce((a,p)=>a+(+p.amount_in||0),0);
@@ -4517,8 +4794,9 @@ async function renderCollect(){
   setTxt("col-month-recv",afn(monthRecv));
   setTxt("col-remaining",afn(totalDebt));
 
-  const withDebt=list=>list.map(c=>({c,debt:collectDebtOf(c,sales)})).sort((a,b)=>b.debt-a.debt);
-  const matchQ=x=>!_colQ||x.c.n.includes(_colQ)||x.c.p.includes(_colQ);
+  const withDebt=list=>list.map(c=>({c,debt:calcCustomerBalance(c,led.maps).remaining})).sort((a,b)=>b.debt-a.debt);
+  const _cq=normNameKey(_colQ||"");
+  const matchQ=x=>!_cq||normNameKey(x.c.n).includes(_cq)||normNameKey(x.c.p).includes(_cq);
 
   // ── مدیر شهر: مشتریان کابل ──
   const city=withDebt(CUSTOMERS.filter(c=>c.p==="کابل")).filter(matchQ);
@@ -4630,14 +4908,29 @@ function initCollectPayModal(){
 }
 function searchCustCollect(q){
   const dd=document.getElementById("cp-cust-dd"); if(!dd) return;
-  const qq=(q||"").trim();
+  const qq=normNameKey(q);
   if(!qq){dd.style.display="none";return;}
-  const res=CUSTOMERS.filter(c=>(c.n||"").includes(qq)||(c.p||"").includes(qq)).slice(0,15);
+  // اگر حساب مشتریان هنوز بارگذاری نشده، یک بار بارگذاری و دوباره رندر می‌شود
+  const balMap=window._custBalMap;
+  if(!balMap||!Object.keys(balMap).length) getCustomerBalances().then(()=>searchCustCollect(q));
+  const res=CUSTOMERS.filter(c=>normNameKey(c.n).includes(qq)||normNameKey(c.p).includes(qq)||String(c.ph||"").includes(String(q||"").trim())).slice(0,15);
   dd.style.display=res.length?"block":"none";
-  dd.innerHTML=res.map(c=>`<div class="ddi" onclick="pickCustCollect('${c.id}')">
-    <span style="font-weight:600">${c.n}</span>
-    <div style="display:flex;gap:5px"><span class="bb bbl">${c.p}</span><span class="bb by2">${afn(c.ob)}</span></div>
-  </div>`).join("");
+  dd.innerHTML=res.map(c=>{
+    const bal=balMap?balMap[String(c.id)]:null;
+    const rem=bal?bal.remaining:(+c.ob||0);
+    return `<div class="ddi" onclick="pickCustCollect('${escHTML(String(c.id))}')">
+    <span style="font-weight:600">${escHTML(c.n||"—")}</span>
+    <div style="display:flex;gap:5px"><span class="bb bbl">${escHTML(c.p||"")}</span><span class="bb ${rem>0?'br2':'bg2'}">${rem>0?'باقی '+afn(rem):'تسویه ✅'}</span></div>
+  </div>`;}).join("");
+}
+// پاک کردن انتخاب مشتری در مودال وصول
+function clearCustCollect(){
+  _cpCust=null;
+  const s=document.getElementById("cp-csrch"); if(s) s.value="";
+  const dd=document.getElementById("cp-cust-dd"); if(dd){dd.style.display="none";dd.innerHTML="";}
+  const sel=document.getElementById("cp-cust-sel"); if(sel){sel.style.display="none";sel.innerHTML="";}
+  const info=document.getElementById("cp-debt-info"); if(info) info.style.display="none";
+  const rem=document.getElementById("cp-remain-info"); if(rem) rem.textContent="";
 }
 async function pickCustCollect(id){
   _cpCust=CUSTOMERS.find(c=>String(c.id)===String(id))||null;
@@ -4645,17 +4938,19 @@ async function pickCustCollect(id){
   const dd=document.getElementById("cp-cust-dd"); if(dd) dd.style.display="none";
   const srch=document.getElementById("cp-csrch"); if(srch) srch.value=_cpCust.n;
   const sel=document.getElementById("cp-cust-sel");
-  if(sel){sel.style.display="flex";sel.textContent="✅ "+_cpCust.n+" | "+_cpCust.p;}
+  if(sel){sel.style.display="flex";sel.innerHTML=`✅ ${escHTML(_cpCust.n||"")} | ${escHTML(_cpCust.p||"")}`;}
   await _refreshCollectDebt();
 }
-// طلب واقعی مشتری = موجودی اول + مجموع باقی فاکتورها (همیشه از دیتابیس تازه می‌شود)
+// طلب واقعی مشتری از هسته مشترک — همان عدد صفحه مشتریان و داشبورد
 async function _refreshCollectDebt(){
   if(!_cpCust) return;
-  const sales=await sbGet("sales","?select=id,cust_name,remaining")||[];
-  _cpCust._debt=collectDebtOf(_cpCust,sales);
+  const bal=await getCustomerBalance(_cpCust);
+  _cpCust._debt=bal.remaining;
+  _cpCust._bal=bal;
   const info=document.getElementById("cp-debt-info"), amt=document.getElementById("cp-debt-amount");
   if(info) info.style.display="";
-  if(amt) amt.textContent=afn(_cpCust._debt);
+  if(amt) amt.innerHTML=afn(bal.remaining)+
+    `<div style="font-size:10px;color:var(--t2);font-weight:600">فروش: ${afn(bal.totalSales)} | وصول کل: ${afn(bal.collected)} | بدهی اول دوره: ${afn(bal.opening)}</div>`;
   calcCollectRemain();
 }
 function calcCollectRemain(){
@@ -4674,6 +4969,11 @@ function openCollectPayFor(id){
 async function submitCollectPay(){
   const msg=document.getElementById("cp-msg");
   const btn=document.getElementById("cp-btn");
+  if(!_cpCust){
+    // اگر از لیست انتخاب نشده، نام تایپ‌شده با یکسان‌سازی ي/ك تطبیق داده می‌شود
+    const tk=normNameKey(String(document.getElementById("cp-csrch")?.value||""));
+    if(tk) _cpCust=CUSTOMERS.find(c=>normNameKey(c.n)===tk)||CUSTOMERS.find(c=>normNameKey(c.n).includes(tk))||null;
+  }
   if(!_cpCust){if(msg)msg.innerHTML='<div class="ib err">اول مشتری را انتخاب کن</div>';return;}
   const amount=Math.round(+(document.getElementById("cp-amount")?.value)||0);
   if(amount<=0){if(msg)msg.innerHTML='<div class="ib err">مبلغ پرداختی باید بیشتر از صفر باشد</div>';return;}
@@ -4684,7 +4984,9 @@ async function submitCollectPay(){
 
   // ۱) کاهش remaining (و افزایش paid) در جدول sales — قدیمی‌ترین فاکتورها اول
   const sales=await sbGet("sales","?select=id,cust_name,total,paid,remaining,date&order=date.asc,id.asc");
-  const rows=(sales||[]).filter(s=>(s.cust_name||"").trim()===(_cpCust.n||"").trim());
+  // تطبیق نام با یکسان‌سازی ي/ك و فاصله‌ها — فاکتورها همیشه پیدا می‌شوند
+  const _ck=normNameKey(_cpCust.n);
+  const rows=(sales||[]).filter(s=>normNameKey(s.cust_name)===_ck);
   let left=amount, salesErr="";
   for(const s of rows){
     if(left<=0) break;
@@ -4714,6 +5016,8 @@ async function submitCollectPay(){
   }
   if(msg) msg.innerHTML='<div class="ib ok">✅ پرداخت '+afn(amount)+' از '+_cpCust.n+' ثبت شد'+
     (salesErr?'<div style="font-size:10px;direction:ltr;text-align:left">'+salesErr+'</div>':'')+'</div>';
+  // کش حساب مشتریان پاک می‌شود تا همه صفحات (مشتریان/وصول/داشبورد/فروش) عدد تازه بگیرند
+  _custLedgerCache=null; window._custBalMap=null;
   showSaved();
   setTimeout(()=>{
     closeModal("modalCollectPay");
@@ -4737,13 +5041,13 @@ function initCollectOrderModal(){
 }
 function searchCustCollectOrder(q){
   const dd=document.getElementById("co-cust-dd"); if(!dd) return;
-  const qq=(q||"").trim();
+  const qq=normNameKey(q);
   if(!qq){dd.style.display="none";return;}
-  const res=CUSTOMERS.filter(c=>(c.n||"").includes(qq)||(c.p||"").includes(qq)).slice(0,15);
+  const res=CUSTOMERS.filter(c=>normNameKey(c.n).includes(qq)||normNameKey(c.p).includes(qq)).slice(0,15);
   dd.style.display=res.length?"block":"none";
-  dd.innerHTML=res.map(c=>`<div class="ddi" onclick="pickCustCollectOrder('${c.id}')">
-    <span style="font-weight:600">${c.n}</span>
-    <div style="display:flex;gap:5px"><span class="bb bbl">${c.p}</span></div>
+  dd.innerHTML=res.map(c=>`<div class="ddi" onclick="pickCustCollectOrder('${escHTML(String(c.id))}')">
+    <span style="font-weight:600">${escHTML(c.n||"—")}</span>
+    <div style="display:flex;gap:5px"><span class="bb bbl">${escHTML(c.p||"")}</span></div>
   </div>`).join("");
 }
 function pickCustCollectOrder(id){
@@ -6386,21 +6690,30 @@ function calcSaleSummaryOnly(){
 }
 function searchCust(q){
   const dd=document.getElementById("cust-dd");
-  const qq=(q||"").trim();
+  const qq=normNameKey(q);
   // اگر نام کاملِ یک مشتری موجود تایپ شود، ولایتش اتومات در فیلد فرم پر می‌شود
   const provEl=document.getElementById("s-prov");
-  const exact=qq?CUSTOMERS.find(c=>(c.n||"").trim()===qq):null;
+  const exact=qq?CUSTOMERS.find(c=>normNameKey(c.n)===qq):null;
   if(provEl && exact && !provEl.value.trim()) provEl.value=exact.p||"";
-  if(!q){dd.style.display="none";return;}
-  const res=CUSTOMERS.filter(c=>c.n.includes(q)||c.p.includes(q)).slice(0,15);
+  if(!qq){dd.style.display="none";return;}
+  // باقی طلب زنده — اگر نقشه حساب‌ها آماده نیست، یک بار بارگذاری و دوباره رندر می‌شود
+  const balMap=window._custBalMap;
+  if(!balMap||!Object.keys(balMap).length){
+    getCustomerBalances().then(()=>{const v=document.getElementById("s-csrch")?.value||"";if(v) searchCust(v);});
+  }
+  const res=CUSTOMERS.filter(c=>normNameKey(c.n).includes(qq)||normNameKey(c.p).includes(qq)||String(c.ph||"").includes(String(q||"").trim())).slice(0,15);
   dd.style.display=res.length?"block":"none";
-  dd.innerHTML=res.map(c=>`<div class="ddi" onclick="pickCust('${c.id}')">
+  dd.innerHTML=res.map(c=>{
+    const bal=balMap?balMap[String(c.id)]:null;
+    const rem=bal?bal.remaining:(+c.ob||0);
+    return `<div class="ddi" onclick="pickCust('${c.id}')">
     <span style="font-weight:600">${c.n}</span>
-    <div style="display:flex;gap:5px"><span class="bb bbl">${c.p}</span><span class="bb by2">${afn(c.ob)}</span></div>
-  </div>`).join("");
+    <div style="display:flex;gap:5px"><span class="bb bbl">${c.p}</span><span class="bb ${rem>0?'br2':'bg2'}">${rem>0?'باقی '+afn(rem):'تسویه ✅'}</span></div>
+  </div>`;}).join("");
 }
 async function pickCust(id){
-  _selCust=CUSTOMERS.find(c=>c.id===id);
+  _selCust=CUSTOMERS.find(c=>String(c.id)===String(id));
+  if(!_selCust) return;
   document.getElementById("s-csrch").value=_selCust.n;
   // ولایت مشتری انتخاب‌شده در فیلد فرم هم نمایش داده می‌شود
   const provEl=document.getElementById("s-prov");
@@ -6410,29 +6723,25 @@ async function pickCust(id){
   sel.style.display="flex";
   sel.innerHTML="<span>⏳ بارگذاری حساب "+_selCust.n+"...</span>";
   try{
-    // فروش‌ها و وصولی‌ها با نام (و در صورت وجود، ولایت) مشتری خوانده می‌شوند
-    // چون cust_id در جدول sales ممکن است خالی باشد
-    const qName="cust_name=eq."+encodeURIComponent(_selCust.n||"")
-      +((_selCust.p&&_selCust.p!=="نامشخص")?"&province=eq."+encodeURIComponent(_selCust.p):"");
-    const [sales,collects]=await Promise.all([
-      sbGet("sales","?"+qName+"&select=total,paid"),
-      sbGet("collection_payments","?"+qName+"&select=amount")
-    ]);
-    const ob=+(_selCust.ob)||0;
-    const totS=(sales||[]).reduce((a,r)=>a+(+r.total||0),0);
-    const totP=(sales||[]).reduce((a,r)=>a+(+r.paid||0),0);
-    const totC=(collects||[]).reduce((a,r)=>a+(+r.amount||0),0);
-    _selCust._realBal=ob+totS-totP-totC;
-    const bal=_selCust._realBal;
+    // ⬅ حساب واقعی از هسته مشترک — وصولی‌های صندوق و جدول وصول هر دو کسر می‌شوند
+    const bal=await getCustomerBalance(_selCust);
+    _selCust._realBal=bal.remaining;
     sel.innerHTML="<div style='display:flex;flex-direction:column;gap:3px;width:100%'>"
       +"<div style='font-weight:700'>✅ "+_selCust.n+" | "+_selCust.p+"</div>"
       +"<div style='display:flex;gap:8px;flex-wrap:wrap;font-size:11px'>"
-      +"<span style='color:var(--t2)'>موجودی اول: <b style='color:var(--gd)'>"+afn(ob)+"</b></span>"
-      +"<span style='color:var(--t2)'>فروش: <b style='color:var(--bl)'>"+afn(totS)+"</b></span>"
-      +"<span style='color:var(--t2)'>وصول: <b style='color:var(--gr)'>"+afn(totP+totC)+"</b></span></div>"
-      +"<div style='font-size:13px;font-weight:800;color:"+(bal>0?"var(--rd)":"var(--gr)")+"'>"
-      +"🔴 باقی طلب فعلی: "+afn(bal)+"</div></div>";
+      +"<span style='color:var(--t2)'>موجودی اول: <b style='color:var(--gd)'>"+afn(bal.opening)+"</b></span>"
+      +"<span style='color:var(--t2)'>فروش: <b style='color:var(--bl)'>"+afn(bal.totalSales)+"</b></span>"
+      +"<span style='color:var(--t2)'>وصول: <b style='color:var(--gr)'>"+afn(bal.collected)+"</b></span></div>"
+      +"<div style='font-size:13px;font-weight:800;color:"+(bal.remaining>0?"var(--rd)":"var(--gr)")+"'>"
+      +"🔴 باقی طلب فعلی: "+afn(bal.remaining)+"</div></div>";
   }catch(e){sel.textContent="✅ "+_selCust.n+" | "+_selCust.p+" | موجودی: "+afn(_selCust.ob);}
+}
+// پاک کردن انتخاب مشتری در فاکتور فروش (برای فروش به مشتری جدید)
+function clearSaleCust(){
+  _selCust=null;
+  const s=document.getElementById("s-csrch"); if(s) s.value="";
+  const dd=document.getElementById("cust-dd"); if(dd){dd.style.display="none";dd.innerHTML="";}
+  const sel=document.getElementById("cust-sel"); if(sel){sel.style.display="none";sel.innerHTML="";}
 }
 function calcSale(){
   const doz=+(document.getElementById("s-doz").value)||0;
@@ -6485,7 +6794,7 @@ function calcSaleWage(){
   
   // مشتری: اگر از لیست انتخاب شده باشد از همان، وگرنه مشتری هم‌نام با متن تایپ‌شده
   const _custTyped=(document.getElementById("s-csrch").value||"").trim();
-  const _typedCust=_custTyped?CUSTOMERS.find(c=>(c.n||"").trim()===_custTyped):null;
+  const _typedCust=_custTyped?CUSTOMERS.find(c=>normNameKey(c.n)===normNameKey(_custTyped)):null;
   const custName=_selCust?.n||_typedCust?.n||(_custTyped||"مشتری جدید");
   // ولایت: اول مشتری انتخاب‌شده، اگر خالی بود از فیلد فرم، بعد از مشتری هم‌نام تایپ‌شده
   const _provEl=document.getElementById("s-prov");
@@ -6619,6 +6928,8 @@ function calcSaleWage(){
         :`<div class="ib warn" style="margin-top:8px;font-size:10.5px">⚠️ شماره واتساپ این مشتری ثبت نشده — فاکتور ذخیره شد.</div>`);
     // دکمه ثبت تا بسته‌شدن مودال غیرفعال می‌ماند تا فاکتور دوباره ثبت نشود
     document.getElementById("sale-btn").textContent="ثبت شد ✓";
+    // کش حساب مشتریان پاک می‌شود تا مشتریان/وصول/داشبورد بل تازه را ببینند
+    _custLedgerCache=null; window._custBalMap=null;
     showSaved();
     setTimeout(async()=>{
       await renderSales();
@@ -6987,6 +7298,8 @@ async function submitBuy(){
     });
     if(!res){r.failed=true;postFailed++;continue;}
     savedCount++;
+    // تامین‌کننده تازه در دفتر تامین‌کنندگان ثبت می‌شود تا در صندوق/تامین‌کنندگان هم دیده شود
+    if(sn) await ensureSupplierRecord(sn);
     // میانگین متحرک انبار برای هر قلم
     if(!(await buyApplyStock(r.material,r.kg,r.costPerKg,r.unit))) stockFailed++;
     // بدهی تامین‌کننده برای هر قلم — افغانی جدا، دالری جدا
@@ -7000,6 +7313,8 @@ async function submitBuy(){
   }
 
   await refreshStockMap();await refreshSuppMap();
+  // دفتر یکپارچه تامین‌کنندگان تازه شود تا خرید جدید و بدهی‌اش همه‌جا دیده شود
+  _suppUnifiedCache=null;
   buyBtn.disabled=false;buyBtn.textContent="ثبت خرید ✓";
 
   // در صورت خطای جزئی فقط اقلام ذخیره‌نشده در فارم می‌مانند تا دوباره ثبت نشوند
@@ -7401,16 +7716,23 @@ function initCashModal(){
   set("c-date",today());
   set("c-cat","in");
   set("c-desc","");
+  // مقدار/بهای خرید مواد خام اول پاک می‌شود تا مبلغ صندوق از حالت قبلی پر نشود
+  ["c-raw-qty","c-raw-price"].forEach(id=>{const el=document.getElementById(id); if(el) el.value="";});
   set("c-amt","");
   set("c-currency","AFN");
   updateCashCurrencyHint();
   set("c-custom-type","");
-  const custSel=document.getElementById("c-cust-sel"); if(custSel){custSel.innerHTML="";custSel.value="";}
+  const custSel=document.getElementById("c-cust-sel"); if(custSel){custSel.value="";}
+  clearCashCust();
   const custWrap=document.getElementById("c-cust-wrap"); if(custWrap) custWrap.style.display="none";
   ["c-supp-sel","c-emp-sel"].forEach(id=>{const el=document.getElementById(id); if(el){el.innerHTML="";el.value="";}});
-  ["c-supp-wrap","c-emp-wrap"].forEach(id=>{const el=document.getElementById(id); if(el) el.style.display="none";});
-  fillCashSupplierSelect();
+  ["c-supp-wrap","c-emp-wrap","c-raw-wrap"].forEach(id=>{const el=document.getElementById(id); if(el) el.style.display="none";});
+  const suppInfo=document.getElementById("c-supp-info"); if(suppInfo){suppInfo.style.display="none";suppInfo.innerHTML="";}
+  const suppSrch=document.getElementById("c-supp-srch"); if(suppSrch) suppSrch.value="";
+  const rawInfo=document.getElementById("c-raw-info"); if(rawInfo) rawInfo.innerHTML="";
+  fillCashSupplierSelect(true);
   fillCashEmployeeSelect();
+  fillCashRawMaterials(true);
   set("c-expcat-new","");
   set("c-paykind","company_expense");
   set("c-empkind","salary");
@@ -7431,6 +7753,9 @@ function updateCashCurrencyHint(){
   const lbl=document.getElementById("c-amt-label");
   if(lbl) lbl.textContent="مبلغ ("+meta.sym+")";
   const hint=document.getElementById("c-currency-hint");
+  // خرید مواد خام به ارز صندوق وابسته است → برچسب/مجموع تازه می‌شود
+  const rawWrap=document.getElementById("c-raw-wrap");
+  if(rawWrap&&rawWrap.style.display!=="none") updateRawPurchaseInfo();
   if(!hint) return;
   if(code==="AFN"){
     hint.className="ib info";
@@ -7464,7 +7789,7 @@ function updateCashTypes(){
     if(cur&&(CASH_IN.includes(cur)||cur==="__custom__")) typeSel.value=cur;
   }
   // پنهان کردن فیلدهای مخصوص خروجی
-  ["c-expcat-wrap","c-expcat-new-wrap","c-person-wrap","c-empkind-wrap","c-out-hint"].forEach(id=>{
+  ["c-expcat-wrap","c-expcat-new-wrap","c-person-wrap","c-empkind-wrap","c-raw-wrap","c-out-hint"].forEach(id=>{
     const el=document.getElementById(id); if(el) el.style.display="none";
   });
   checkCustomCashType();
@@ -7480,22 +7805,26 @@ function updateCashOutFields(){
   const personWrap=document.getElementById("c-person-wrap");
   const empKindWrap=document.getElementById("c-empkind-wrap");
   const customWrap=document.getElementById("c-custom-wrap");
+  const rawWrap=document.getElementById("c-raw-wrap");
   const hint=document.getElementById("c-out-hint");
   const showExp=isOut&&kind==="company_expense";
   const showPerson=isOut&&(kind==="partner_withdraw"||kind==="employee_pay");
   const showEmp=isOut&&kind==="employee_pay";
   const showOther=isOut&&kind==="other_out";
+  const showRaw=isOut&&kind==="raw_purchase";
 
   if(expWrap) expWrap.style.display=showExp?"block":"none";
   if(expNewWrap) expNewWrap.style.display=(showExp&&document.getElementById("c-expcat")?.value==="__new__")?"block":"none";
   if(personWrap) personWrap.style.display=showPerson?"block":"none";
   if(empKindWrap) empKindWrap.style.display=showEmp?"block":"none";
   if(customWrap) customWrap.style.display=showOther?"block":"none";
+  if(rawWrap) rawWrap.style.display=showRaw?"block":"none";
   const lbl=document.getElementById("c-person-lbl");
   if(lbl) lbl.textContent=kind==="partner_withdraw"?"شریک":"کارمند";
 
   if(showExp) fillCashExpCatSelect();
   if(showPerson) fillCashPersonSelect(kind);
+  if(showRaw){ fillCashRawMaterials(); updateRawPurchaseInfo(); }
 
   if(hint){
     hint.style.display=isOut?"block":"none";
@@ -7505,9 +7834,12 @@ function updateCashOutFields(){
       kind==="employee_pay"?"💡 این مبلغ از صندوق کسر شده و در پرداخت‌های کارمند ثبت می‌شود.":
       kind==="loan_out"?"💡 این مبلغ فقط در صندوق به عنوان «قرض داده شده» ثبت می‌شود.":
       kind==="supplier_prepay"?"💡 این مبلغ از صندوق کسر شده و از بدهی تامین‌کننده کم می‌شود (منفی = اعتبار ما نزد او).":
+      kind==="raw_purchase"?"💡 مبلغ از صندوق کسر می‌شود، ماده خام در «خرید مواد» ثبت شده و موجودی انبار آپدیت می‌شود.":
       "💡 این مبلغ فقط در صندوق به عنوان خروجی «سایر» ثبت می‌شود.";
   }
   updateCashPrepayFields();
+  if(isOut&&kind==="supplier_prepay") showCashSupplierDebt();
+  if(showRaw) updateRawPurchaseInfo();
 }
 
 function checkCustomCashType(){
@@ -7519,21 +7851,78 @@ function checkCustomCashType(){
 }
 
 // فیلد «انتخاب مشتری» فقط وقتی نوع عملیات شامل «مشتری» باشد نمایش داده می‌شود
+// لیست مشتری‌ها با جستجوی تایپی است تا پیدا کردن مشتری از بین صدها نام آسان باشد
 function updateCashCustomerField(){
   const cat=document.getElementById("c-cat")?.value||"in";
   const typeVal=document.getElementById("c-type")?.value||"";
   const wrap=document.getElementById("c-cust-wrap");
-  const sel=document.getElementById("c-cust-sel");
   const isCust=cat!=="out"&&String(typeVal).includes("مشتری");
   if(wrap) wrap.style.display=isCust?"block":"none";
-  if(!sel) return;
-  if(!isCust){sel.innerHTML="";return;}
-  const cur=sel.value;
-  sel.innerHTML=CUSTOMERS.length
-    ? CUSTOMERS.map(c=>`<option value="${escHTML(String(c.id))}">${escHTML(c.n||"—")}${c.p?" — "+escHTML(c.p):""}</option>`).join("")
-    : '<option value="">— هیچ مشتری ثبت نشده —</option>';
-  if(cur&&CUSTOMERS.some(c=>String(c.id)===String(cur))) sel.value=cur;
+  if(!isCust){ clearCashCust(); return; }
+  // اگر مشتری از قبل انتخاب شده باشد، همان می‌ماند
+  const picked=document.getElementById("c-cust-sel")?.value||"";
+  if(picked) return;
+  const srch=document.getElementById("c-cust-srch");
+  if(srch&&!CUSTOMERS.length) srch.placeholder="— هیچ مشتری ثبت نشده —";
+  // نقشه باقی طلب را در پس‌زمینه تازه کن تا لیست با عدد درست بیاید
+  getCustomerBalances().then(()=>{ if(srch&&srch.value) searchCashCust(srch.value); });
 }
+
+// جستجوی مشتری در مودال صندوق — نام/ولایت/شماره با یکسان‌سازی ي/ك
+function searchCashCust(q){
+  const dd=document.getElementById("c-cust-dd");
+  if(!dd) return;
+  const qq=normNameKey(q);
+  if(!qq){dd.style.display="none";dd.innerHTML="";return;}
+  const balMap=window._custBalMap;
+  if(!balMap||!Object.keys(balMap).length) getCustomerBalances().then(()=>searchCashCust(q));
+  const res=CUSTOMERS.filter(c=>
+    normNameKey(c.n).includes(qq)||normNameKey(c.p).includes(qq)||String(c.ph||"").includes(String(q||"").trim())
+  ).slice(0,15);
+  dd.style.display=res.length?"block":"none";
+  if(!res.length){
+    dd.innerHTML=`<div class="ddi" style="cursor:default;color:var(--t2)">مشتری پیدا نشد — نام دقیق‌تر را بنویس</div>`;
+    return;
+  }
+  dd.innerHTML=res.map(c=>{
+    const bal=balMap?balMap[String(c.id)]:null;
+    const rem=bal?bal.remaining:(+c.ob||0);
+    return `<div class="ddi" onclick="pickCashCust('${escHTML(String(c.id))}')">
+      <span style="font-weight:600">${escHTML(c.n||"—")}</span>
+      <div style="display:flex;gap:5px"><span class="bb bbl">${escHTML(c.p||"")}</span><span class="bb ${rem>0?'br2':'bg2'}">${rem>0?"باقی "+afn(rem):"تسویه ✅"}</span></div>
+    </div>`;
+  }).join("");
+}
+
+async function pickCashCust(id){
+  const c=CUSTOMERS.find(x=>String(x.id)===String(id))||null;
+  if(!c) return;
+  const dd=document.getElementById("c-cust-dd"); if(dd){dd.style.display="none";dd.innerHTML="";}
+  const srch=document.getElementById("c-cust-srch"); if(srch) srch.value=c.n||"";
+  const hid=document.getElementById("c-cust-sel"); if(hid) hid.value=String(c.id);
+  const pick=document.getElementById("c-cust-pick");
+  if(pick){
+    pick.style.display="block";
+    pick.innerHTML=`✅ ${escHTML(c.n||"")} | ${escHTML(c.p||"")}`;
+  }
+  // باقی طلب واقعی همین لحظه نمایش داده می‌شود
+  try{
+    const bal=await getCustomerBalance(c);
+    if(pick) pick.innerHTML=`✅ ${escHTML(c.n||"")} | ${escHTML(c.p||"")}
+      <div style="font-size:10.5px;margin-top:2px">باقی طلب: <b style="color:${bal.remaining>0?'var(--rd)':'var(--gr)'}">${afn(bal.remaining)}</b>
+      <span style="color:var(--t2)">| فروش: ${afn(bal.totalSales)} | وصول: ${afn(bal.collected)}</span></div>`;
+  }catch(e){}
+  const descEl=document.getElementById("c-desc");
+  if(descEl&&!descEl.value) descEl.value=c.n||"";
+}
+
+function clearCashCust(){
+  const hid=document.getElementById("c-cust-sel"); if(hid) hid.value="";
+  const srch=document.getElementById("c-cust-srch"); if(srch) srch.value="";
+  const dd=document.getElementById("c-cust-dd"); if(dd){dd.style.display="none";dd.innerHTML="";}
+  const pick=document.getElementById("c-cust-pick"); if(pick){pick.style.display="none";pick.innerHTML="";}
+}
+
 
 // منوی «نوع پرداخت» خروجی — گزینه‌ها از CASH_OUT_KIND ساخته می‌شوند
 function ensureCashOutKindOptions(){
@@ -7551,26 +7940,145 @@ function updateCashPrepayFields(){
   const isOut=cat==="out";
   const typeVal=String(document.getElementById("c-type")?.value||"");
   const kind=document.getElementById("c-paykind")?.value||"";
-  const suppOn=isOut ? kind==="supplier_prepay" : typeVal.includes("تامین‌کننده");
+  // تامین‌کننده: در «پرداخت بدهی» الزامی و در «خرید نقدی مواد خام» اختیاری
+  const suppOn=isOut ? (kind==="supplier_prepay"||kind==="raw_purchase") : typeVal.includes("تامین‌کننده");
   // کارمند در حالت خروجی از منوی «نوع پرداخت» (employee_pay) و فیلد c-person استفاده می‌کند
   const empOn=!isOut && typeVal.includes("کارمند");
   const suppWrap=document.getElementById("c-supp-wrap");
   const empWrap=document.getElementById("c-emp-wrap");
   if(suppWrap) suppWrap.style.display=suppOn?"block":"none";
   if(empWrap) empWrap.style.display=empOn?"block":"none";
+  const suppLbl=document.getElementById("c-supp-lbl");
+  if(suppLbl) suppLbl.textContent=(isOut&&kind==="raw_purchase")
+    ?"تامین‌کننده خرید مواد خام (اختیاری)"
+    :"انتخاب تامین‌کننده (بدهی زنده)";
   if(suppOn) fillCashSupplierSelect();
   if(empOn) fillCashEmployeeSelect();
 }
 
-function fillCashSupplierSelect(){
+// تامین‌کننده‌های صندوق از دفتر یکپارچه می‌آیند (بدهی + خریدها + جدول suppliers)
+// تا هیچ تامین‌کننده‌ای که فقط در خرید مواد ثبت شده از لیست نیفتد.
+let _cashSuppList=[];
+function _cashSuppLabel(s){
+  const bits=[];
+  if(+s.bal) bits.push(usd(+s.bal));
+  if(+s.balAfn) bits.push(afn(+s.balAfn));
+  return String(s.n||"—")+(bits.length?" | بدهی: "+bits.join(" + "):"");
+}
+async function fillCashSupplierSelect(force){
   const sel=document.getElementById("c-supp-sel");
   if(!sel) return;
   const cur=sel.value;
-  const list=(typeof SUPPLIERS!=="undefined"&&Array.isArray(SUPPLIERS))?SUPPLIERS:[];
-  if(!list.length){sel.innerHTML='<option value="">— هیچ تامین‌کننده‌ای ثبت نشده —</option>';return;}
-  sel.innerHTML=list.map(s=>`<option value="${escHTML(String(s.id))}">${escHTML(s.n||"—")}</option>`).join("");
-  if(cur&&list.some(s=>String(s.id)===cur)) sel.value=cur;
+  let data=null;
+  try{ data=await loadSupplierUnified(force); }catch(e){}
+  const list=(data&&Array.isArray(data.list))?data.list
+    :((typeof SUPPLIERS!=="undefined"&&Array.isArray(SUPPLIERS))?SUPPLIERS.map(s=>({id:s.id,n:s.n,bal:0,balAfn:0})):[]);
+  _cashSuppList=list;
+  if(!list.length){
+    sel.innerHTML='<option value="">— هیچ تامین‌کننده‌ای ثبت نشده —</option>';
+    showCashSupplierDebt();
+    return;
+  }
+  sel.innerHTML=list.map(s=>`<option value="${escHTML(String(s.id))}">${escHTML(_cashSuppLabel(s))}</option>`).join("");
+  if(cur&&list.some(s=>String(s.id)===String(cur))) sel.value=cur;
+  filterCashSupplierOptions(document.getElementById("c-supp-srch")?.value||"");
+  showCashSupplierDebt();
 }
+// جستجوی تایپی تامین‌کننده — لیست select بر اساس نام فیلتر می‌شود
+function filterCashSupplierOptions(q){
+  const sel=document.getElementById("c-supp-sel");
+  if(!sel) return;
+  const qq=normNameKey(q);
+  const list=_cashSuppList||[];
+  const cur=sel.value;
+  const show=qq?list.filter(s=>normNameKey(s.n).includes(qq)):list;
+  if(!show.length){
+    sel.innerHTML=qq
+      ?'<option value="">— تامین‌کننده‌ای با این نام پیدا نشد —</option>'
+      :'<option value="">— هیچ تامین‌کننده‌ای ثبت نشده —</option>';
+  }else{
+    sel.innerHTML=show.map(s=>`<option value="${escHTML(String(s.id))}">${escHTML(_cashSuppLabel(s))}</option>`).join("");
+    if(cur&&show.some(s=>String(s.id)===String(cur))) sel.value=cur;
+  }
+  showCashSupplierDebt();
+}
+// نمایش بدهی زنده تامین‌کننده انتخاب‌شده (دالری + افغانی + معادل افغانی)
+function showCashSupplierDebt(){
+  const sel=document.getElementById("c-supp-sel");
+  const info=document.getElementById("c-supp-info");
+  if(!info) return;
+  if(!sel||!sel.value){info.style.display="none";info.innerHTML="";return;}
+  const s=(_cashSuppList||[]).find(x=>String(x.id)===String(sel.value))
+    ||(typeof findSupplierById==="function"?findSupplierById(sel.value):null);
+  if(!s){info.style.display="none";info.innerHTML="";return;}
+  const rate=+S.usdRate||68;
+  const usdBal=+(s.bal||0), afnBal=+(s.balAfn||0);
+  const totAfn=+((afnBal+usdBal*rate).toFixed(2));
+  const txt=totAfn>1?"بدهی ما به این تامین‌کننده":(totAfn<-1?"این تامین‌کننده طلبکار است (اعتبار ما نزد او)":"حساب تسویه است");
+  info.style.display="block";
+  info.className="ib "+(totAfn>1?"warn":(totAfn<-1?"ok":"info"));
+  info.innerHTML=`🏭 <b>${escHTML(s.n||"")}</b> — ${txt}: <b>${usd(usdBal)}</b> + <b>${afn(afnBal)}</b> = <b>${afn(totAfn)}</b>
+    <div style="font-size:10px;color:var(--t2);margin-top:2px">پرداخت از صندوق، همین بدهی را کم می‌کند (نرخ دالر: ${afn(rate)})</div>`;
+}
+
+// ── خرید نقدی مواد خام در صندوق ──
+let _cashMats=null;
+async function fillCashRawMaterials(force){
+  const sel=document.getElementById("c-raw-mat");
+  if(!sel) return;
+  const cur=sel.value;
+  if(!_cashMats||force){
+    let list=null;
+    try{ list=await sbGet("mat_stock","?select=material,unit,total_kg,avg_cost&order=material.asc"); }catch(e){}
+    if(list===null){
+      // اگر جدول انبار در دسترس نبود، موادِ رسپی‌ها استفاده می‌شود
+      const set=new Set();
+      Object.values(RECIPES||{}).forEach(arr=>(arr||[]).forEach(r=>{ if(r&&r.m) set.add(r.m); }));
+      list=[...set].map(m=>({material:m,unit:matDefaultUnit(m),total_kg:+(S.stockMap[m]?.kg||0),avg_cost:+(S.stockMap[m]?.avgCost||0)}));
+    }
+    _cashMats=(list||[]).filter(r=>r&&r.material);
+    if(!document.getElementById("c-raw-mat")) return;
+  }
+  if(!_cashMats.length){sel.innerHTML='<option value="">— ماده‌ای ثبت نشده —</option>';return;}
+  sel.innerHTML=_cashMats.map(r=>{
+    const kg=+(r.total_kg||0);
+    return `<option value="${escHTML(String(r.material))}" data-unit="${escHTML(String(r.unit||matDefaultUnit(r.material)))}" data-cost="${+(+r.avg_cost||0)}">${escHTML(String(r.material))}${kg?` (موجودی: ${kg.toFixed(2)})`:""}</option>`;
+  }).join("");
+  if(cur&&_cashMats.some(r=>String(r.material)===cur)) sel.value=cur;
+}
+
+function updateRawPurchaseInfo(){
+  const sel=document.getElementById("c-raw-mat");
+  const qty=+(document.getElementById("c-raw-qty")?.value)||0;
+  const priceEl=document.getElementById("c-raw-price");
+  const info=document.getElementById("c-raw-info");
+  const code=document.getElementById("c-currency")?.value||"AFN";
+  const meta=CASH_META[code]||CASH_META.AFN;
+  const money=v=>code==="AFN"?afn(v):usd(v);
+  // برچسب بهای واحد با ارز صندوق هم‌تراز می‌شود (؋ یا $)
+  const priceLbl=document.getElementById("c-raw-price-lbl");
+  if(priceLbl) priceLbl.textContent="بهای واحد ("+meta.sym+")";
+  const opt=sel?.selectedOptions?.[0]||null;
+  const avg=+(opt?.dataset?.cost||0);
+  const rate=+S.usdRate||68;
+  // اگر بهای واحد خالی است، بهای میانگین فعلی انبار (تبدیل‌شده به ارز صندوق) پیشنهاد می‌شود
+  const suggest=code==="AFN"?avg:(avg>0?+(avg/rate).toFixed(2):0);
+  if(priceEl&&!(+priceEl.value)&&suggest>0) priceEl.value=suggest;
+  const price=+(priceEl?.value)||0;
+  const total=+((qty*price).toFixed(2));
+  if(info){
+    const unit=opt?.dataset?.unit||matDefaultUnit(sel?.value||"")||"";
+    info.innerHTML=(qty>0&&price>0)
+      ? `مجموع خرید: <b>${money(total)}</b> | مقدار: <b>${qty} ${escHTML(String(unit))}</b>`+
+        (code!=="AFN"?` <span style="color:var(--t2)">| معادل افغانی: ${afn(total*rate)} (نرخ ${afn(rate)})</span>`:"")+
+        (avg?` <span style="color:var(--t2)">| بهای میانگین فعلی: ${afn(avg)}</span>`:"")
+      : `مقدار و بهای واحد را بنویس — مبلغ صندوق اتومات حساب می‌شود.`+(avg?` <span style="color:var(--t2)">بهای میانگین فعلی: ${afn(avg)}</span>`:"");
+  }
+  // مبلغ صندوق از مقدار × بهای واحد پر می‌شود
+  const amtEl=document.getElementById("c-amt");
+  if(amtEl&&total>0) amtEl.value=total;
+}
+
 
 function fillCashEmployeeSelect(){
   const sel=document.getElementById("c-emp-sel");
@@ -7671,14 +8179,14 @@ async function mirrorCashTransaction({cat,amt,desc,type,currency}){
 
 async function submitCash(){
   const cat=document.getElementById("c-cat").value;
-  const amt=+(document.getElementById("c-amt").value)||0;
+  let amt=+(document.getElementById("c-amt").value)||0;
   const currency=document.getElementById("c-currency")?.value||"AFN";
   const date=(document.getElementById("c-date").value||"").trim()||today();
   let desc=(document.getElementById("c-desc")?.value||"").trim();
   const msg=document.getElementById("cash-msg");
   const setMsg=html=>{if(msg) msg.innerHTML=html;};
   setMsg("");
-  if(!(amt>0)){alert("مبلغ را درست بنویس!");return;}
+  if(!(amt>0)&&document.getElementById("c-paykind")?.value!=="raw_purchase"){alert("مبلغ را درست بنویس!");return;}
 
   // حالت «وصول از مشتری» — مشتری انتخاب‌شده تعیین‌کننده نوع و شرح است
   const custWrap=document.getElementById("c-cust-wrap");
@@ -7689,13 +8197,26 @@ async function submitCash(){
   if(custMode){
     const custId=document.getElementById("c-cust-sel")?.value||"";
     selectedCust=CUSTOMERS.find(c=>String(c.id)===String(custId))||null;
-    if(!selectedCust){setMsg('<div class="ib err">مشتری را انتخاب کن!</div>');return;}
+    if(!selectedCust){
+      // اگر از لیست انتخاب نشده باشد، نام تایپ‌شده با یکسان‌سازی ي/ك و فاصله‌ها تطبیق داده می‌شود
+      const typed=String(document.getElementById("c-cust-srch")?.value||"").trim();
+      const tk=normNameKey(typed);
+      if(tk){
+        selectedCust=CUSTOMERS.find(c=>normNameKey(c.n)===tk)
+          ||CUSTOMERS.find(c=>normNameKey(c.n).includes(tk))||null;
+        if(selectedCust){
+          const hid=document.getElementById("c-cust-sel"); if(hid) hid.value=String(selectedCust.id);
+        }
+      }
+    }
+    if(!selectedCust){setMsg('<div class="ib err">مشتری را از لیست انتخاب کن!</div>');return;}
     desc=selectedCust.n;
     const descEl=document.getElementById("c-desc"); if(descEl) descEl.value=desc;
   }
 
   // حالت‌های پیش‌پرداخت خروجی — انتخاب تامین‌کننده / کارمند
   let selectedSupp=null, selectedEmp=null;
+  const payKind=document.getElementById("c-paykind")?.value||"";
   if(cat==="out"){
     const suppWrap=document.getElementById("c-supp-wrap");
     const empWrap=document.getElementById("c-emp-wrap");
@@ -7703,10 +8224,19 @@ async function submitCash(){
     const empMode=!!empWrap&&empWrap.style.display!=="none";
     if(suppMode){
       const suppId=document.getElementById("c-supp-sel")?.value||"";
-      selectedSupp=SUPPLIERS.find(s=>String(s.id)===String(suppId))||null;
-      if(!selectedSupp){setMsg('<div class="ib err">تامین‌کننده را انتخاب کن!</div>');return;}
-      desc=selectedSupp.n;
-      const descEl=document.getElementById("c-desc"); if(descEl) descEl.value=desc;
+      // منبع واحد: دفتر یکپارچه تامین‌کننده‌ها → بعد فهرست سراسری
+      selectedSupp=findSupplierById(suppId)
+        ||(_cashSuppList||[]).find(s=>String(s.id)===String(suppId))
+        ||SUPPLIERS.find(s=>String(s.id)===String(suppId))
+        ||null;
+      // در خرید نقدی مواد خام، تامین‌کننده اختیاری است
+      if(!selectedSupp&&payKind!=="raw_purchase"){
+        setMsg('<div class="ib err">تامین‌کننده را انتخاب کن!</div>');return;
+      }
+      if(selectedSupp){
+        desc=selectedSupp.n;
+        const descEl=document.getElementById("c-desc"); if(descEl) descEl.value=desc;
+      }
     }else if(empMode){
       const empId=document.getElementById("c-emp-sel")?.value||"";
       const empList=(_cashEmps&&_cashEmps.length)?_cashEmps:_empList;
@@ -7717,10 +8247,34 @@ async function submitCash(){
     }
   }
 
+  // خرید نقدی مواد خام — مبلغ همیشه از «مقدار × بهای واحد» گرفته می‌شود
+  let rawBuy=null;
+  if(cat==="out"&&payKind==="raw_purchase"){
+    const mat=document.getElementById("c-raw-mat")?.value||"";
+    const qty=+(document.getElementById("c-raw-qty")?.value)||0;
+    const price=+(document.getElementById("c-raw-price")?.value)||0;
+    if(!mat){setMsg('<div class="ib err">ماده خام را انتخاب کن!</div>');return;}
+    if(!(qty>0)){setMsg('<div class="ib err">مقدار خرید را بنویس!</div>');return;}
+    if(!(price>0)){setMsg('<div class="ib err">بهای واحد را بنویس!</div>');return;}
+    const unit=document.querySelector("#c-raw-mat option:checked")?.dataset?.unit||matDefaultUnit(mat);
+    rawBuy={material:mat,qty:+qty,price:+price,unit,total:+((qty*price).toFixed(2))};
+    amt=rawBuy.total;
+    const amtEl=document.getElementById("c-amt"); if(amtEl) amtEl.value=rawBuy.total;
+    desc=`خرید مواد خام: ${mat} — ${qty} ${unit} × ${currency==="AFN"?afn(price):usd(price)}`;
+    const descEl=document.getElementById("c-desc"); if(descEl) descEl.value=desc;
+  }
+
+  // این دو نوع پرداخت فقط با افغانی یا دالر ثبت می‌شوند (نرخ تبدیل برای بقیه ارزها تعریف نشده)
+  if(cat==="out"&&currency!=="AFN"&&currency!=="USD"&&(payKind==="supplier_prepay"||payKind==="raw_purchase")){
+    setMsg('<div class="ib err">این نوع پرداخت فقط به افغانی (؋) یا دالر ($) ثبت می‌شود.</div>');
+    return;
+  }
+  if(!(amt>0)){setMsg('<div class="ib err">مبلغ را درست بنویس!</div>');return;}
+
   const btn=document.getElementById("cash-btn");
   if(btn){btn.disabled=true;btn.textContent="در حال ذخیره...";}
   try{
-    if(cat==="out") await submitCashOutflow(date,amt,desc,setMsg,selectedSupp,selectedEmp,currency);
+    if(cat==="out") await submitCashOutflow(date,amt,desc,setMsg,selectedSupp,selectedEmp,currency,rawBuy);
     else await submitCashInflow(date,amt,desc,setMsg,selectedCust,currency);
   }catch(e){
     setMsg(sbErrorHTML("خطای غیرمنتظره"));
@@ -7787,6 +8341,8 @@ async function submitCashInflow(date,amt,desc,setMsg,cust,currency="AFN"){
     }
   }
 
+  // کش حساب مشتریان پاک می‌شود تا مشتریان/وصول/داشبورد همین وصول را ببینند
+  if(cust){ _custLedgerCache=null; window._custBalMap=null; }
   showSaved();
   closeModal("modalCash");
   renderCash();
@@ -7799,7 +8355,7 @@ async function submitCashInflow(date,amt,desc,setMsg,cust,currency="AFN"){
 }
 
 // خروجی صندوق — با مسیردهی به دفتر مربوطه
-async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
+async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN",rawBuy=null){
   const kind=document.getElementById("c-paykind")?.value||"company_expense";
   let cashType="", expCat=null, personId="", personName="", empKind="salary", expenseIso=null;
 
@@ -7828,7 +8384,11 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
     cashType="قرض داده شده";
   }else if(kind==="supplier_prepay"){
     if(!supp){setMsg('<div class="ib err">تامین‌کننده را انتخاب کن!</div>');return;}
-    cashType="پیش‌پرداخت به تامین‌کننده — "+(supp.n||"");
+    cashType="پرداخت بدهی تامین‌کننده — "+(supp.n||"");
+  }else if(kind==="raw_purchase"){
+    const rb=rawBuy||{};
+    if(!rb.material||!(+rb.qty>0)){setMsg('<div class="ib err">ماده خام و مقدار خرید را بنویس!</div>');return;}
+    cashType="خرید مواد خام — "+rb.material;
   }else{
     const custom=(document.getElementById("c-custom-type")?.value||"").trim();
     cashType=custom||"سایر خروجی";
@@ -7847,7 +8407,9 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
 
   // ارز غیرافغانی فقط صندوق همان ارز را کاهش می‌دهد؛ هیچ دفتر افغانی (مصرف/معاش/بدهی AFN) تغییر نمی‌کند
   if(currency!=="AFN"){
-    // پیش‌پرداخت دالری باید مانده دالری تامین‌کننده را کم کند (نه مانده افغانی)
+    const rate=+S.usdRate||68;
+    let usdWarn="";
+    // پرداخت دالری باید مانده دالری تامین‌کننده را کم کند (نه مانده افغانی)
     if(kind==="supplier_prepay"){
       window._lastSBError=null;
       const r=await applySupplierPrepayment(supp,amt,currency);
@@ -7856,6 +8418,18 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
         setMsg('<div class="ib err">خطا در بروزرسانی بدهی تامین‌کننده — تراکنش صندوق برگشت داده شد.</div>');
         return;
       }
+      _suppUnifiedCache=null;
+    }else if(kind==="raw_purchase"){
+      // خرید دالری مواد خام → همین حالا با نرخ دالر به افغانی تبدیل و در انبار/خرید مواد ثبت می‌شود
+      const r=await applyRawPurchaseCash(rawBuy,+(amt*rate).toFixed(2),date,supp);
+      if(!r.ok){
+        if(cashId) await sbDelete("cash_ledger","?id=eq."+encodeURIComponent(cashId));
+        setMsg('<div class="ib err">خطا در ثبت خرید مواد خام — تراکنش صندوق برگشت داده شد.</div>'+
+          '<pre style="margin:6px 0 0;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;font-size:10px;opacity:.85">'+escHTML(r.err||"")+'</pre>');
+        return;
+      }
+      usdWarn=r.warn||"";
+      if(document.getElementById("page-buy")?.classList.contains("active")) renderBuy();
     }
     showSaved();
     closeModal("modalCash");
@@ -7864,6 +8438,7 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
       if(document.getElementById("page-supp")?.classList.contains("active")) renderSupp();
       else await refreshSuppMap();
     }
+    if(usdWarn) alert("⚠️ خرید ثبت شد ولی: "+usdWarn);
     return;
   }
 
@@ -7893,6 +8468,12 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
     window._lastSBError=null;
     const r=await applySupplierPrepayment(supp,amt);
     if(!r){ok=false;extraErr=window._lastSBError||"خطا در بروزرسانی بدهی تامین‌کننده";}
+    else _suppUnifiedCache=null;
+  }else if(kind==="raw_purchase"){
+    // ۱) ثبت ردیف خرید مواد + ۲) آپدیت میانگین متحرک انبار
+    const r=await applyRawPurchaseCash(rawBuy,amt,date,supp);
+    if(!r.ok){ok=false;extraErr=r.err||"خطا در ثبت خرید مواد خام";}
+    else if(r.warn) extraErr=r.warn;
   }
 
   // ۳) اگر ثبت دفتر مربوطه شکست خورد، تراکنش صندوق برگشت داده می‌شود
@@ -7914,9 +8495,14 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN"){
     if(document.getElementById("page-supp")?.classList.contains("active")) renderSupp();
     else await refreshSuppMap();
   }
+  if(kind==="raw_purchase"){
+    if(document.getElementById("page-buy")?.classList.contains("active")) renderBuy();
+    if(document.getElementById("page-stock")?.classList.contains("active")) renderStock?.();
+    if(extraErr) alert("⚠️ خرید ثبت شد ولی: "+extraErr);
+  }
 }
 
-// پیش‌پرداخت به تامین‌کننده — از بدهی او در supplier_balances کم می‌شود.
+// پرداخت به تامین‌کننده — از بدهی او در supplier_balances کم می‌شود.
 // AFN: اگر بدهی فقط دالری باشد با نرخ دالر تبدیل می‌شود؛ USD: مستقیم از مانده دالری کم می‌شود.
 // هیچ‌جا روی صفر بسته نمی‌شود: مانده منفی = اعتبار ما نزد تامین‌کننده.
 async function applySupplierPrepayment(supp,amt,currency="AFN"){
@@ -7925,7 +8511,25 @@ async function applySupplierPrepayment(supp,amt,currency="AFN"){
   if(!sid) return false;
   const rows=await sbGet("supplier_balances","?supplier_id=eq."+encodeURIComponent(sid));
   if(rows===null) return false;
-  const cur=rows[0]||null;
+  let cur=(Array.isArray(rows)&&rows.length)?rows[0]:null;
+  // اگر با شناسه پیدا نشد با نام یکسان‌سازی‌شده جستجو می‌شود (ردیف‌های قدیمی با شناسه دیگر)
+  if(!cur){
+    const all=await sbGet("supplier_balances","?select=supplier_id,supplier_name,balance_usd,balance_afn");
+    if(all===null) return false;
+    const key=normNameKey(supp.n);
+    cur=(Array.isArray(all)?all:[]).find(r=>normNameKey(r.supplier_name)===key)||null;
+  }
+  const patchId=String((cur&&cur.supplier_id)||sid);
+  // شناسه ذخیره‌شده در جدول بدهی باید عدد باشد؛ شناسه‌های محلی مثل sup_xxx با نام تطبیق داده می‌شوند
+  let insertSid=/^\d+$/.test(sid)?parseInt(sid,10):null;
+  if(!cur&&insertSid===null){
+    try{
+      const dbSupp=await sbGetQuiet("suppliers","?select=id,name&limit=1000");
+      const key=normNameKey(supp.n);
+      const hit=(Array.isArray(dbSupp)?dbSupp:[]).find(r=>normNameKey(r?.name||r?.name_fa||r?.supplier_name)===key);
+      if(hit&&/^\d+$/.test(String(hit.id))) insertSid=parseInt(hit.id,10);
+    }catch(e){}
+  }
   const rate=+S.usdRate||68;
   const balUsd=+(cur?.balance_usd||0), balAfn=+(cur?.balance_afn||0);
   const stamp=new Date().toISOString();
@@ -7940,12 +8544,57 @@ async function applySupplierPrepayment(supp,amt,currency="AFN"){
     body={balance_afn:+((balAfn-amt).toFixed(2)),updated_at:stamp};
   }
   const res=cur
-    ? await sbPatch("supplier_balances",body,`?supplier_id=eq.${encodeURIComponent(sid)}`)
+    ? await sbPatch("supplier_balances",body,`?supplier_id=eq.${encodeURIComponent(patchId)}`)
     : await sbPost("supplier_balances",{
-        supplier_id:sid,supplier_name:supp.n||"",
+        supplier_id:insertSid,supplier_name:supp.n||"",
         balance_usd:body.balance_usd||0,balance_afn:body.balance_afn||0,updated_at:stamp
       });
-  return res!==null;
+  if(res===null) return false;
+  // کش دفتر تامین‌کننده پاک می‌شود تا صندوق/تامین‌کنندگان/داشبورد عدد تازه بگیرند
+  _suppUnifiedCache=null;
+  return true;
+}
+
+// خرید نقدی مواد خام از صندوق — یک ردیف purchases + آپدیت میانگین متحرک انبار
+// پرداخت کامل است (paid_afn = مبلغ)، پس بدهی تامین‌کننده زیاد نمی‌شود.
+async function applyRawPurchaseCash(rb,paidAfn,date,supp){
+  if(!rb||!rb.material||!(+rb.qty>0)) return {ok:false,err:"ماده خام یا مقدار خرید خالی است"};
+  const qtyC=+rb.qty;
+  const paid=+(+paidAfn).toFixed(2);
+  const rate=+S.usdRate||68;
+  const unit=rb.unit||matDefaultUnit(rb.material);
+  const costPerUnit=qtyC>0?paid/qtyC:(+rb.price||0);
+  // ستون supplier_id در جدول purchases عددی است → شناسه‌های محلی (sup_xxx/sdxxx) به null تبدیل می‌شوند
+  const rawSid=String(supp?.id??"").trim();
+  const sidInt=/^\d+$/.test(rawSid)?parseInt(rawSid,10):null;
+  const hasVoucher=await tableHasColumn("purchases","voucher_no");
+  const voucher=hasVoucher?await suggestVoucherNo("purchases","VCH-PUR"):"";
+  window._lastSBError=null;
+  const row={
+    date,purchase_date:date,
+    supplier_id:sidInt,
+    supplier_name:supp?.n||"",
+    bill:voucher,
+    material:rb.material,
+    kg:qtyC,
+    unit,
+    amount_usd:+((paid/rate).toFixed(2)),
+    usd_rate:rate,
+    amount_afn:paid,
+    paid_afn:paid,
+    remaining_usd:0,
+    cost_per_kg:+costPerUnit.toFixed(2)
+  };
+  if(hasVoucher) row.voucher_no=voucher;
+  const ins=await sbPost("purchases",row);
+  if(!ins) return {ok:false,err:window._lastSBError||"خطا در ثبت خرید مواد خام"};
+  let warn="";
+  // موجودی و میانگین بهای ماده در همین نقطه آپدیت می‌شود
+  if(!(await buyApplyStock(rb.material,qtyC,costPerUnit,unit))) warn="خرید ثبت شد ولی موجودی انبار آپدیت نشد";
+  await refreshStockMap();
+  if(supp&&supp.n) await ensureSupplierRecord(supp.n);
+  _suppUnifiedCache=null;
+  return {ok:true,warn};
 }
 
 
@@ -8324,68 +8973,34 @@ function _custKeyOf(row,custById,custByName,custByNameProv){
   return (list&&list.length)?String(list[0].id):null;
 }
 async function renderCust(){
-  const [salesRows,collectRows]=await Promise.all([
-    sbGet("sales","?select=cust_id,cust_name,province,total,paid,remaining"),
-    sbGet("collection_payments","?select=cust_id,cust_name,province,amount")
-  ]);
-  const sales=salesRows||[];
-  const collects=collectRows||[];
+  // ⬅ منبع واحد: هسته مشترک حساب مشتری (بدهی اول دوره + فروش − وصول جدول وصول − وصولی صندوق)
+  const led=await loadCustomerLedger(true);
+  const balMap={};
+  CUSTOMERS.forEach(c=>{balMap[String(c.id)]=calcCustomerBalance(c,led.maps);});
+  window._custBalMap=balMap;
 
-  // نگاشت مشتری‌ها بر اساس id و نام (cust_id در جدول sales ممکن است خالی باشد)
-  const custById={},custByName={},custByNameProv={};
-  CUSTOMERS.forEach(c=>{
-    const nm=(c.n||"").trim(), pv=(c.p||"").trim();
-    custById[String(c.id)]=c;
-    (custByName[nm]=custByName[nm]||[]).push(c);
-    if(nm&&pv&&!custByNameProv[nm+"|"+pv]) custByNameProv[nm+"|"+pv]=c;
-  });
-
-  // مجموع فروش و وصول هر مشتری — وصول از ستون paid جدول sales
-  const salesMap={};
-  sales.forEach(s=>{
-    const k=_custKeyOf(s,custById,custByName,custByNameProv); if(!k) return;
-    if(!salesMap[k]) salesMap[k]={tot:0,paid:0,rem:0};
-    salesMap[k].tot+=+s.total||0;
-    salesMap[k].paid+=+s.paid||0;
-    salesMap[k].rem+=+s.remaining||0;
-  });
-
-  // پرداخت‌های اضافی ثبت‌شده در جدول collection_payments
-  const collectMap={};
-  collects.forEach(p=>{
-    const k=_custKeyOf(p,custById,custByName,custByNameProv); if(!k) return;
-    collectMap[k]=(collectMap[k]||0)+(+p.amount||0);
-  });
-
-  // جمع طلبات = موجودی اول + مجموع فروش − (paid فروش + وصولی‌های collection_payments)
-  const totalBal=CUSTOMERS.reduce((a,c)=>a+(+c.ob||0),0)
-    +sales.reduce((a,r)=>a+(+r.total||0),0)
-    -sales.reduce((a,r)=>a+(+r.paid||0),0)
-    -collects.reduce((a,p)=>a+(+p.amount||0),0);
+  const totalBal=CUSTOMERS.reduce((a,c)=>a+((balMap[String(c.id)]||{}).remaining||0),0)
+    + (led.data.sales||[]).filter(r=>!led.maps.resolve(r)).reduce((a,r)=>a+(+r.remaining||0),0);
   document.getElementById("cust-total-kpi").textContent=afn(Math.max(0,totalBal));
   document.getElementById("cust-cnt").textContent=CUSTOMERS.length;
   const provs=["همه",...new Set(CUSTOMERS.map(c=>c.p))];
   document.getElementById("prov-btns").innerHTML=provs.map(p=>
-    `<button onclick="_provF='${p}';renderCustTable(window._lastSalesMap||{})" class="bb ${_provF===p?"by2":"bbl"}" style="cursor:pointer;padding:4px 10px">${p}</button>`
+    `<button onclick="_provF='${p}';renderCustTable(window._custBalMap||{})" class="bb ${_provF===p?"by2":"bbl"}" style="cursor:pointer;padding:4px 10px">${p}</button>`
   ).join("");
-  window._lastSalesMap=salesMap;
-  window._collectMap=collectMap;
-  renderCustTable(salesMap);
+  window._lastSalesMap=balMap;   // سازگاری با کدهای قبلی
+  renderCustTable(balMap);
 }
-function filterCust(q){_custSrch=q;renderCustTable(window._lastSalesMap||{});}
-function renderCustTable(salesMap){
+function filterCust(q){_custSrch=q;renderCustTable(window._custBalMap||window._lastSalesMap||{});}
+function renderCustTable(balMap){
+  const map=balMap||window._custBalMap||{};
   let list=CUSTOMERS;
   if(_provF!=="همه") list=list.filter(c=>c.p===_provF);
-  if(_custSrch) list=list.filter(c=>c.n.includes(_custSrch)||c.p.includes(_custSrch)||( c.ph&&c.ph.includes(_custSrch)));
+  const _q=normNameKey(_custSrch||"");
+  if(_q) list=list.filter(c=>normNameKey(c.n).includes(_q)||normNameKey(c.p).includes(_q)||String(c.ph||"").includes(_custSrch));
   const isAdmin=currentUser?.role==="admin";
-  const collectMap=window._collectMap||{};
   document.getElementById("cust-tbody").innerHTML=list.map((c,i)=>{
-    const sm=salesMap[c.id]||{tot:0,paid:0,rem:0};
-    const collected=collectMap[c.id]||0;
-    // وصول کل = paid جدول فروش + پرداخت‌های collection_payments
-    const paidTotal=sm.paid+collected;
-    // طلب کل = موجودی اول + فروش − وصول کل
-    const tot=Math.max(0,(+c.ob||0)+sm.tot-paidTotal);
+    const bal=map[String(c.id)]||{opening:+c.ob||0,totalSales:0,collected:0,remaining:+c.ob||0};
+    const tot=+bal.remaining||0;
     // طلب کل هر مشتری برای پیام واتساپ — همان عددی که در ستون «طلب کل» دیده می‌شود
     (window._custDebtMap=window._custDebtMap||{})[c.id]=tot;
     const waBtn=`<button onclick="waCustReminder('${c.id}')" title="یادآوری طلب با واتساپ" style="${_editBtnStyle('gr')}">💬</button>`;
@@ -8397,9 +9012,9 @@ function renderCustTable(salesMap){
       <td style="font-weight:700">${c.n}</td>
       <td><span class="bb bbl">${c.p}</span></td>
       <td style="font-size:11px">${phoneBtn}</td>
-      <td class="tdr" style="color:var(--t2)">${afn(c.ob)}</td>
-      <td class="tdr" style="color:var(--bl)">${afn(sm.tot)}</td>
-      <td class="tdr" style="color:var(--gr)">${afn(paidTotal)}</td>
+      <td class="tdr" style="color:var(--t2)">${afn(bal.opening)}</td>
+      <td class="tdr" style="color:var(--bl)">${afn(bal.totalSales)}</td>
+      <td class="tdr" style="color:var(--gr)">${afn(bal.collected)}</td>
       <td>${tot>0?`<span class="bb br2">${afn(tot)}</span>`:'<span class="bb bg2">تسویه ✅</span>'}</td>
       <td style="display:flex;gap:4px">${waBtn}${isAdmin?`<button onclick="openEditCust('${c.id}')" style="background:var(--g3);border:1px solid rgba(232,160,32,.3);color:var(--gd);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">✏️</button>
         <button onclick="openCustCRM('${c.id}','${c.n.replace(/'/g,'')}')" style="background:var(--bl2);border:1px solid rgba(59,158,255,.3);color:var(--bl);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">📝</button>
@@ -8455,18 +9070,26 @@ async function saveAddCust(){
 
 // ── SUPPLIERS ویرایش ──
 async function renderSupp(){
+  // منبع واحد: ردیف‌های بدهی + تامین‌کنندگان خریدها + جدول suppliers + پیش‌فرض‌ها
+  // همان اعدادی که داشبورد نشان می‌دهد
+  const unified=await loadSupplierUnified(true);
   await refreshSuppMap();
-  const totUsd=Object.values(S.suppMap).reduce((a,r)=>a+(r.bal||0),0);
-  const totAfn=Object.values(S.suppMap).reduce((a,r)=>a+(r.balAfn||0),0);
+  const list=unified.list||[];
+  const totUsd=+(unified.totUsd||0);
+  const totAfn=+(unified.totAfn||0);
   document.getElementById("supp-total-usd").textContent=usd(totUsd);
   document.getElementById("supp-total-afn").textContent="≈ "+afn(totUsd*S.usdRate);
   const afn2El=document.getElementById("supp-total-afn2");
   if(afn2El) afn2El.textContent=afn(totAfn);
-  document.getElementById("supp-cnt").textContent=SUPPLIERS.length;
+  document.getElementById("supp-cnt").textContent=list.length;
   const isAdmin=currentUser?.role==="admin";
-  document.getElementById("supp-tbody").innerHTML=SUPPLIERS.map((s,i)=>{
-    const bUsd=S.suppMap[s.id]?.bal||0;
-    const bAfn=S.suppMap[s.id]?.balAfn||0;
+  if(!list.length){
+    document.getElementById("supp-tbody").innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--t3);padding:14px">هنوز تامین‌کننده‌ای ثبت نشده</td></tr>';
+    return;
+  }
+  document.getElementById("supp-tbody").innerHTML=list.map((s,i)=>{
+    const bUsd=+(s.bal||0);
+    const bAfn=+(s.balAfn||0);
     const hasDebt=bUsd>0||bAfn>0;
     const hasCredit=bUsd<0||bAfn<0;
     // نوع تامین‌کننده — دالری یا افغانی
@@ -8484,7 +9107,7 @@ async function renderSupp(){
       :`<span style="font-size:10px;color:var(--t3)">شماره ثبت نشده</span>`;
     return`<tr>
       <td style="color:var(--t3)">${i+1}</td>
-      <td style="font-weight:700">${s.n}<br><span style="font-size:10px">${typeTag}</span><br>${phLine}</td>
+      <td style="font-weight:700">${s.n}<br><span style="font-size:10px">${typeTag}${s.inBalance?"":' <span class="bb bbl">از خرید</span>'}</span><br>${phLine}</td>
       <td class="tdr">
         ${bUsd!==0?`<div style="color:${bUsd>0?'var(--bl)':'var(--gr)'};font-weight:700">${usd(Math.abs(bUsd))}</div><div style="font-size:10px;color:var(--t3)">${bUsd>0?'≈ '+afn(bUsd*S.usdRate):'اعتبار ما نزد تامین‌کننده'}</div>`:'<span style="color:var(--t3)">—</span>'}
       </td>
