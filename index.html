@@ -1343,10 +1343,11 @@ notify pgrst, 'reload schema';</pre>
     </div>
     <!-- EMPLOYEES -->
     <div id="page-emp" class="page">
-      <div class="kg k3">
+      <div class="kg k4">
         <div class="kc bl"><div class="kl">همه کارمندان</div><div class="kv" id="emp-cnt">—</div></div>
         <div class="kc gd"><div class="kl">جمع معاش + اجرت</div><div class="kv" id="emp-wage">—</div></div>
         <div class="kc rd"><div class="kl">باقی معاش + اجرت</div><div class="kv" id="emp-rem">—</div></div>
+        <div class="kc gr"><div class="kl">جمع طلب از کارمندان قرضدار (پیش‌پرداخت)</div><div class="kv" id="emp-debt">—</div><div class="ks">در دارایی‌های شرکت حساب می‌شود</div></div>
       </div>
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
@@ -1372,7 +1373,7 @@ notify pgrst, 'reload schema';</pre>
       <div class="card" id="emp-pay-section" style="display:none">
         <div class="ct" id="emp-pay-title">💵 پرداخت‌های کارمند</div>
         <div class="tw"><table>
-          <thead><tr><th>تاریخ</th><th>نوع</th><th>مبلغ (؋)</th><th>یادداشت</th></tr></thead>
+          <thead><tr><th>تاریخ</th><th>نوع</th><th>مبلغ (؋)</th><th>یادداشت</th><th></th></tr></thead>
           <tbody id="emp-pay-tbody"></tbody>
         </table></div>
       </div>
@@ -1786,6 +1787,7 @@ notify pgrst, 'reload schema';</pre>
         <button type="button" onclick="addBuyItem()" class="btn bsec" style="padding:5px 12px;font-size:11px">+ اضافه کردن جنس</button>
       </div>
       <div id="buy-items-list"></div>
+      <datalist id="buy-mat-list"></datalist>
       <div style="background:rgba(212,168,67,.06);border:1px solid rgba(212,168,67,.15);border-radius:10px;padding:12px;margin-top:8px">
         <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px">
           <span style="color:var(--t2)">جمع اقلام ($):</span>
@@ -1953,12 +1955,9 @@ notify pgrst, 'reload schema';</pre>
         <label id="c-person-lbl">انتخاب شریک / کارمند</label>
         <select id="c-person"></select>
       </div>
-      <div class="fg" id="c-empkind-wrap" style="display:none">
-        <label>نوع پرداخت معاش</label>
-        <select id="c-empkind">
-          <option value="salary">معاش</option>
-          <option value="advance">پیش‌پرداخت</option>
-        </select>
+      <!-- همه پرداخت‌های کارمند (معاش، پیش‌پرداخت، گرفت نقدی) یک نوع حساب می‌شوند -->
+      <div id="c-emp-note" class="ib info" style="display:none;font-size:10.5px;line-height:1.7">
+        💡 هر مبلغی که به کارمند پرداخت شود (معاش، پیش‌پرداخت یا گرفت نقدی) کامل در ستون «پرداخت شده» حساب همان کارمند جمع می‌شود.
       </div>
       <div class="fg" id="c-custom-wrap" style="display:none">
         <label>موضوع جدید را بنویس</label>
@@ -1982,18 +1981,29 @@ notify pgrst, 'reload schema';</pre>
         <select id="c-supp-sel" class="inp" onchange="showCashSupplierDebt()"></select>
         <div id="c-supp-info" class="ib info" style="display:none;margin-top:6px;font-size:10.5px"></div>
       </div>
-      <!-- خرید نقدی مواد خام: ماده، مقدار و بهای واحد -->
+      <!-- خرید نقدی مواد خام: نام ماده تایپ می‌شود (لیست پیشنهادی) + واحد + مقدار + بهای واحد -->
       <div id="c-raw-wrap" style="display:none; margin-bottom:10px;">
-        <div class="fg"><label>ماده خام</label>
-          <select id="c-raw-mat" onchange="updateRawPurchaseInfo()"></select>
+        <div class="fg"><label>ماده خام (تایپ کن یا از لیست انتخاب کن)</label>
+          <input id="c-raw-mat" class="inp" list="c-raw-mat-list" autocomplete="off" placeholder="نام ماده خام — جدید یا موجود..." oninput="onCashRawMatInput(this.value)"/>
+          <datalist id="c-raw-mat-list"></datalist>
         </div>
         <div class="row2">
+          <div class="fg"><label>واحد</label>
+            <select id="c-raw-unit" onchange="updateRawPurchaseInfo()">
+              <option value="kg">کیلو</option>
+              <option value="piece">دانه</option>
+              <option value="bundle">بسته</option>
+              <option value="liter">لیتر</option>
+              <option value="meter">متر</option>
+              <option value="yard">پا</option>
+            </select>
+          </div>
           <div class="fg"><label>مقدار</label>
             <input type="number" inputmode="decimal" id="c-raw-qty" min="0" step="0.01" placeholder="0" oninput="updateRawPurchaseInfo()"/>
           </div>
-          <div class="fg"><label id="c-raw-price-lbl">بهای واحد (؋)</label>
-            <input type="number" inputmode="decimal" id="c-raw-price" min="0" step="0.01" placeholder="0" oninput="updateRawPurchaseInfo()"/>
-          </div>
+        </div>
+        <div class="fg"><label id="c-raw-price-lbl">بهای واحد (؋)</label>
+          <input type="number" inputmode="decimal" id="c-raw-price" min="0" step="0.01" placeholder="0" oninput="updateRawPurchaseInfo()"/>
         </div>
         <div id="c-raw-info" class="ib info" style="font-size:10.5px"></div>
       </div>
@@ -2426,6 +2436,8 @@ notify pgrst, 'reload schema';</pre>
       </div>
       <div class="fg"><label>مبلغ (؋)</label><input type="number" inputmode="decimal" id="ep-amt" min="0" inputmode="decimal"/></div>
       <div class="fg"><label>یادداشت</label><input id="ep-notes" placeholder="اختیاری..."/></div>
+      <div id="ep-rem-info" class="ib info" style="font-size:10.5px;display:none"></div>
+      <div class="ib warn" style="font-size:10px">⚠️ هر پرداخت (معاش، پیش‌پرداخت، پاداش) از صندوق کسر شده و در ستون «پرداخت شده» حساب همان کارمند ثبت می‌شود.</div>
     </div>
     <div class="modal-foot">
       <button class="btn bsec" onclick="closeModal('modalEmpPay')">انصراف</button>
@@ -5722,7 +5734,7 @@ async function renderReport(){
   document.getElementById("report-kpis").innerHTML='<div class="loading" style="grid-column:1/-1"><div class="spinner"></div></div>';
   const [sRows,pRows,cRows,suppRows,expRows,setRows,balRows,fgRows,faRows,prRows,ptRows,empRows,payRows]=await Promise.all([
     sbGet("sales","?select=id,total,cogs,remaining,product,dozen"),
-    sbGet("production","?select=product,total_wage,paid_wage,dozen,mat_cogs,wage_rate,voucher_no"),
+    sbGet("production","?select=product,total_wage,paid_wage,dozen,mat_cogs,wage_rate,voucher_no,worker,employee_id"),
     sbGet("cash_ledger","?select=category,amount_in,amount_out,currency"),
     sbGet("supplier_balances","?select=balance_usd,balance_afn"),
     sbGet("expenses","?select=amount"),
@@ -5733,7 +5745,7 @@ async function renderReport(){
     sbGet("partners","?select=id,initial_capital"),
     sbGet("partner_transactions","?select=type,amount_afn"),
     sbGet("employees","?select=*"),
-    sbGet("employee_payments","?select=amount_afn,type"),
+    sbGet("employee_payments","?select=*"),
   ]);
   const ts=(sRows||[]).reduce((a,r)=>a+(+r.total||0),0);
   // COGS: cogs ذخیره‌شده؛ برای فاکتورهای قدیمی مواد تولید + اجرت جمشید/دفتر
@@ -5771,15 +5783,26 @@ async function renderReport(){
     return a+(yr>0?calcBookValue(price,life,yr,sal):price);
   },0);
   const faBookAfn=faBook*S.usdRate;
-  const assetTotal=cash+usdCashAfn+(custOB+custNew)+invVal+fgVal+faBookAfn;
-  // معوقات کارمندان = معاش ثابت + اجرت تولید/فروش − پرداخت‌های ثبت‌شده
-  const wageDue=(pRows||[]).reduce((a,r)=>a+(+r.total_wage||0),0);
-  const openingAdvDue=(empRows||[]).filter(e=>e.is_active!==false).reduce((a,e)=>a+empOpeningAdvance(e),0);
-  const salaryDue=Math.max(0,
-    (empRows||[]).filter(e=>e.is_active!==false).reduce((a,e)=>a+(+e.salary_amount||0),0)
-    +wageDue
-    -(payRows||[]).filter(p=>p.type==="salary"||p.type==="advance").reduce((a,p)=>a+(+p.amount_afn||0),0)
-    -openingAdvDue);
+  // ── کارمندان: همان محاسبه واحد صفحه کارمندان (باقی‌مانده = بدهی، منفی = طلب/پیش‌پرداخت = دارایی) ──
+  const _empSumList=(empRows||[]).filter(e=>e.is_active!==false)
+    .map(e=>getEmployeeSummary(e,payRows||[],pRows||[]).remaining);
+  let salaryDue=_empSumList.filter(v=>v>0).reduce((a,v)=>a+v,0);
+  let empPrepaid=_empSumList.filter(v=>v<0).reduce((a,v)=>a-v,0);
+  // بدهی ما به کارمندان (باقی مثبت) — پرداخت بیشتر از معاش نزد ما می‌ماند و دارایی است
+  // طلب از کارگران مجازی (در employees ثبت نیستند ولی اجرت دارند)
+  const _virtNames={};
+  (pRows||[]).forEach(r=>{
+    const w=+r.total_wage||0, nm=String(r.worker||"").trim();
+    if(!w||!nm) return;
+    const matched=(empRows||[]).some(e=>(r.employee_id!=null&&String(r.employee_id)===String(e.id))||employeeNameMatches(e,nm));
+    if(!matched) _virtNames[nm]=(_virtNames[nm]||0)+w;
+  });
+  Object.entries(_virtNames).forEach(([nm,wage])=>{
+    const rem=getEmployeeSummary({_virtual:true,id:null,name_fa:nm,salary_amount:0,_wage:wage},payRows||[],pRows||[]).remaining;
+    if(rem>0) salaryDue+=rem; else if(rem<0) empPrepaid+=Math.abs(rem);
+  });
+  // دارایی: طلبی که از کارمندان قرضدار (پیش‌پرداخت بیشتر از معاش) داریم
+  const assetTotal=cash+usdCashAfn+(custOB+custNew)+invVal+fgVal+faBookAfn+empPrepaid;
   const liabAfn=suppAfn+salaryDue;
   const liabTotal=suppUSD*S.usdRate+liabAfn;
   const partnerCapital=(ptRows||[]).filter(t=>t.type==="capital").reduce((a,r)=>a+(+r.amount_afn||0),0)
@@ -5822,12 +5845,13 @@ async function renderReport(){
     bsRow("موجودی مواد اولیه",afn(invVal))+
     bsRow("گدام جنس تولیدشده",afn(fgVal))+
     bsRow("دارایی‌های ثابت (ارزش دفتری)",afn(faBookAfn))+
+    bsRow("طلب از کارمندان قرضدار (پیش‌پرداخت معاش)",afn(empPrepaid),"var(--bl)")+
     bsRow("جمع دارایی‌ها",afn(assetTotal),"var(--gr)",true)+
     `<div style="font-size:11px;font-weight:800;color:var(--rd);margin:10px 0 6px">بدهی‌ها</div>`+
     bsRow(`بدهی تامین‌کنندگان — دالری (${usd(suppUSD)})`,afn(suppUSD*S.usdRate))+
     bsRow(`بدهی تامین‌کنندگان — افغانی (${afn(suppAfn)})`,afn(suppAfn))+
     bsRow("جمع بدهی تامین‌کنندگان (دالر + افغانی)",afn(suppUSD*S.usdRate+suppAfn),"var(--rd)",true)+
-    bsRow("معاش و اجرت باقی‌مانده کارمندان",afn(salaryDue))+
+    bsRow("معاش و اجرت باقی‌مانده کارمندان (بدهی ما)",afn(salaryDue))+
     bsRow("جمع بدهی‌ها",afn(liabTotal),"var(--rd)",true)+
     `<div style="font-size:11px;font-weight:800;color:var(--gd);margin:10px 0 6px">حقوق صاحبان سهام</div>`+
     bsRow("سرمایه شریکان",afn(partnerCapital))+
@@ -5865,21 +5889,16 @@ async function renderSettings(){
   renderWageRatesTable();
   const pRows=await sbGet("production","?select=worker,employee_id,total_wage,paid_wage")||[];
   const staff=await sbGet("employees","?select=*&order=id.asc")||[];
-  const paysAll=await sbGet("employee_payments","?select=employee_id,employee_name,amount_afn,type")||[];
-  const payById={},payByName={};
-  paysAll.forEach(p=>{
-    const v=p.type==="deduction"?-(+p.amount_afn||0):(+p.amount_afn||0);
-    if(p.employee_id!=null) payById[p.employee_id]=(payById[p.employee_id]||0)+v;
-    if(p.employee_name) payByName[p.employee_name]=(payByName[p.employee_name]||0)+v;
-  });
+  // همین داده‌ها منبع محاسبه صفحه کارمندان هم هستند
+  _empWageRowsAll=pRows;
+  const paysAll=await cleanOrphanEmployeePayments(await sbGet("employee_payments","?select=*")||[]);
+  _empPaysAll=paysAll;
+  // یک منبع محاسبه برای هر کارمند — دقیقاً همان عدد صفحه کارمندان
   let staffRows=staff.map(e=>{
-    const name=e.name_fa||e.name||"—";
-    const salary=+e.salary_amount||0;
-    // اجرت با شناسه کارمند یا نام (جمشید ↔ جمشید ماشین‌کار) جمع می‌شود
-    const wage=workerWageForEmployee(e,pRows);
-    const opening=empOpeningAdvance(e);
-    const paid=(payById[e.id]!==undefined?payById[e.id]:(payByName[name]||0))+opening;
-    return{id:e.id,name,dept:e.department||e.role||(e.type==="apprentice"?"شاگرد":"کارمند"),salary,wage,opening,paid,rem:salary+wage-paid,active:e.is_active!==false};
+    const s=getEmployeeSummary(e,paysAll,pRows);
+    const dept=e.department||e.role||(e.type==="apprentice"?"شاگرد":"کارمند");
+    return{id:e.id,name:s.name,dept,salary:s.salary,wage:s.wage,opening:s.opening,
+      paid:s.paid,rem:s.remaining,active:e.is_active!==false};
   });
   // کارگرانی که در employees ثبت نشده‌اند (مثلاً «دفتر») ولی اجرت در حساب دارند
   const virtualWage={};
@@ -5895,8 +5914,9 @@ async function renderSettings(){
     virtualWage[nm]+=w;
   });
   Object.entries(virtualWage).forEach(([nm,wage])=>{
-    const paid=payByName[nm]||0;
-    staffRows.push({id:null,name:nm,dept:"حساب اجرت سرکاریگر",salary:0,wage,opening:0,paid,rem:wage-paid,active:true,virtual:true});
+    const s=getEmployeeSummary({_virtual:true,id:null,name_fa:nm,salary_amount:0,_wage:wage},paysAll,pRows);
+    staffRows.push({id:null,name:nm,dept:"حساب اجرت سرکاریگر",salary:0,wage:s.wage,opening:0,
+      paid:s.paid,rem:s.remaining,active:true,virtual:true});
   });
   document.getElementById("staff-tbl").innerHTML=staffRows.length?`
     <table><thead><tr><th>نام</th><th>بخش</th><th>معاش ماهانه</th><th>اجرت تولید</th><th>پرداخت</th><th>باقی</th><th></th></tr></thead>
@@ -6985,9 +7005,6 @@ let _buyItemIdx=0;
 function buyMatList(){
   return [...new Set([...MATS,...Object.keys(S.stockMap||{})])];
 }
-function buyMatOptions(selected){
-  return buyMatList().map(m=>`<option value="${escHTML(m)}"${m===selected?" selected":""}>${escHTML(m)}</option>`).join("");
-}
 // برچسب فارسی واحدها — منبع واحد برای همه فرم‌ها (خرید / تولید / انبار)
 const UNIT_LABELS={kg:"کیلو",piece:"دانه",bundle:"بسته",liter:"لیتر",meter:"متر",yard:"پا"};
 const UNIT_STEPS={kg:"0.1",piece:"1",bundle:"1",liter:"0.1",meter:"0.1",yard:"0.1"};
@@ -7067,8 +7084,8 @@ function updateBuyItem(index,field,value){
   if(field==="kg"||field==="amount") it[field]=+value||0;
   else it[field]=value;
   if(field==="material"){
-    it.unit=buyItemUnit(value);
-    renderBuyItems(); // برچسب واحد (کیلو/دانه) باید عوض شود
+    // ماده تایپ می‌شود — واحد/برچسب همان لحظه عوض می‌شود، ولی فرم دوباره رندر نمی‌شود (فوکوس نمی‌پرد)
+    updateBuyItemUnit(index);
   }
   calcBuy();
 }
@@ -7092,9 +7109,35 @@ async function refreshBuyVoucher(){
   if(!el) return;
   el.value=await suggestVoucherNo("purchases","VCH-PUR");
 }
+// نام ماده در هر قلم خرید «تایپ‌شدنی» است — لیست پیشنهادی (datalist) از مواد موجود ساخته می‌شود
+// اگر نام جدیدی تایپ شود، همان به‌عنوان ماده جدید در خرید/انبار ثبت می‌شود.
+function fillBuyMatDatalist(){
+  const dl=document.getElementById("buy-mat-list");
+  if(!dl) return;
+  dl.innerHTML=buyMatList().map(m=>{
+    const u=unitLabelFa(buyItemUnit(m));
+    const kg=+(S.stockMap?.[m]?.kg||0);
+    return `<option value="${escHTML(String(m))}">${escHTML(String(m))}${kg?` — ${kg.toFixed(2)} ${escHTML(u)}`:""}</option>`;
+  }).join("");
+}
+// برچسب/گام واحد قلم خرید را با ماده فعلی هم‌تراز می‌کند (بدون رندر دوباره که فوکوس را می‌برد)
+function updateBuyItemUnit(idx){
+  const it=_buyItems.find(x=>x.idx===idx);
+  if(!it) return;
+  const key=buyItemUnit(it.material);
+  it.unit=key;
+  const lbl=document.getElementById("buy-item-unit-"+idx);
+  if(lbl) lbl.textContent=unitLabelFa(key);
+  const qty=document.getElementById("buy-item-qty-"+idx);
+  if(qty) qty.step=UNIT_STEPS[key]||"0.1";
+  const upm=document.querySelector(`#buy-item-upm-${idx}`)?.parentElement;
+  if(upm) upm.textContent="قیمت فی "+unitLabelFa(key)+": "+(document.getElementById("buy-item-upm-"+idx)?.textContent||"—");
+  updateBuyItemPrices();
+}
 function renderBuyItems(){
   const el=document.getElementById("buy-items-list");
   if(!el) return;
+  fillBuyMatDatalist();
   const currency=document.getElementById("b-currency")?.value||"USD";
   if(!_buyItems.length){
     el.innerHTML='<div style="text-align:center;color:var(--t3);font-size:12px;padding:8px">+ یک جنس اضافه کن</div>';
@@ -7108,13 +7151,13 @@ function renderBuyItems(){
     const currencyLbl=currency==="AFN"?"AFN":"USD";
     return '<div style="background:var(--b3);border:1px solid var(--bd);border-radius:8px;padding:8px;margin-bottom:8px">'+
       '<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">'+
-      '<select onchange="updateBuyItem('+it.idx+',&quot;material&quot;,this.value)" style="flex:1;padding:7px;background:var(--b4);border:1px solid var(--bd2);border-radius:6px;color:var(--tx);font-family:inherit;font-size:11px">'+
-      buyMatOptions(it.material)+
-      '</select>'+
+      '<input list="buy-mat-list" autocomplete="off" value="'+escHTML(String(it.material||""))+
+        '" placeholder="نام ماده — تایپ کن یا انتخاب کن..." oninput="updateBuyItem('+it.idx+',&quot;material&quot;,this.value)"'+
+        ' style="flex:1;min-width:0;padding:7px;background:var(--b4);border:1px solid var(--bd2);border-radius:6px;color:var(--tx);font-family:inherit;font-size:11px"/>'+
       '<button type="button" onclick="removeBuyItem('+it.idx+')" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:6px;padding:5px 8px;cursor:pointer;font-size:12px;flex-shrink:0">🗑</button></div>'+
       '<div style="display:flex;gap:6px">'+
-      '<div style="flex:1"><div style="font-size:10px;color:var(--t2);margin-bottom:2px">'+unitLbl+'</div>'+
-      '<input type="number" inputmode="decimal" value="'+(it.kg||"")+'" min="0" step="'+(UNIT_STEPS[unitKey]||"0.1")+'" placeholder="0" oninput="updateBuyItem('+it.idx+',&quot;kg&quot;,this.value)" style="width:100%;padding:7px;background:var(--b4);border:1px solid var(--bd2);border-radius:6px;color:var(--gd);font-weight:700;font-family:inherit;font-size:13px"/></div>'+
+      '<div style="flex:1"><div style="font-size:10px;color:var(--t2);margin-bottom:2px" id="buy-item-unit-'+it.idx+'">'+unitLbl+'</div>'+
+      '<input type="number" inputmode="decimal" id="buy-item-qty-'+it.idx+'" value="'+(it.kg||"")+'" min="0" step="'+(UNIT_STEPS[unitKey]||"0.1")+'" placeholder="0" oninput="updateBuyItem('+it.idx+',&quot;kg&quot;,this.value)" style="width:100%;padding:7px;background:var(--b4);border:1px solid var(--bd2);border-radius:6px;color:var(--gd);font-weight:700;font-family:inherit;font-size:13px"/></div>'+
       '<div style="flex:1"><div style="font-size:10px;color:var(--t2);margin-bottom:2px">مبلغ ('+currencyLbl+')</div>'+
       '<input type="number" inputmode="decimal" value="'+(it.amount||"")+'" min="0" step="0.01" placeholder="0" oninput="updateBuyItem('+it.idx+',&quot;amount&quot;,this.value)" style="width:100%;padding:7px;background:var(--b4);border:1px solid var(--bd2);border-radius:6px;color:var(--bl);font-weight:700;font-family:inherit;font-size:13px"/></div>'+
       '</div>'+
@@ -7285,8 +7328,11 @@ async function submitBuy(){
   // ردیف‌های کاملاً خالی نادیده گرفته می‌شوند؛ هر ردیف نیمه‌کاره خطاست
   const filled=_buyItems.filter(it=>(+it.kg||0)>0||(+it.amount||0)>0);
   const bad=filled.filter(it=>!((+it.kg||0)>0&&(+it.amount||0)>0));
+  // نام ماده تایپ‌شدنی است — خالی‌بودن نام مجاز نیست
+  const noName=filled.filter(it=>!String(it.material||"").trim());
   if(!sidRaw){msg.innerHTML='<div class="ib err">تامین‌کننده الزامی است</div>';return;}
   if(!filled.length){msg.innerHTML='<div class="ib err">حداقل یک جنس با مقدار و مبلغ بیشتر از صفر لازم است</div>';return;}
+  if(noName.length){msg.innerHTML='<div class="ib err">نام ماده برای هر قلم الزامی است</div>';return;}
   if(bad.length){msg.innerHTML='<div class="ib err">در هر قلم، مقدار و مبلغ باید بیشتر از صفر باشد</div>';return;}
   if(!(rate>0)){msg.innerHTML='<div class="ib err">نرخ دالر معتبر نیست</div>';return;}
 
@@ -7297,7 +7343,7 @@ async function submitBuy(){
     const amountAfn=currency==="AFN"?+((+it.amount||0).toFixed(2)):conv.amountAfn;
     const amountUsd=currency==="AFN"?0:conv.amountUsd;
     return {
-      material:it.material,
+      material:String(it.material||"").trim(),
       // kg / piece / bundle / liter / meter — همان واحدی که در mat_stock ثبت شده
       unit:isKnownUnit(it.unit)?it.unit:buyItemUnit(it.material),
       kg,amountUsd,amountAfn,
@@ -7798,7 +7844,6 @@ function initCashModal(){
   fillCashRawMaterials(true);
   set("c-expcat-new","");
   set("c-paykind","company_expense");
-  set("c-empkind","salary");
   const typeSel=document.getElementById("c-type"); if(typeSel) typeSel.value="";
   _cashPersonKind="";
   const msg=document.getElementById("cash-msg"); if(msg) msg.innerHTML="";
@@ -7852,7 +7897,7 @@ function updateCashTypes(){
     if(cur&&(CASH_IN.includes(cur)||cur==="__custom__")) typeSel.value=cur;
   }
   // پنهان کردن فیلدهای مخصوص خروجی
-  ["c-expcat-wrap","c-expcat-new-wrap","c-person-wrap","c-empkind-wrap","c-raw-wrap","c-out-hint"].forEach(id=>{
+  ["c-expcat-wrap","c-expcat-new-wrap","c-person-wrap","c-raw-wrap","c-out-hint"].forEach(id=>{
     const el=document.getElementById(id); if(el) el.style.display="none";
   });
   checkCustomCashType();
@@ -7866,7 +7911,6 @@ function updateCashOutFields(){
   const expWrap=document.getElementById("c-expcat-wrap");
   const expNewWrap=document.getElementById("c-expcat-new-wrap");
   const personWrap=document.getElementById("c-person-wrap");
-  const empKindWrap=document.getElementById("c-empkind-wrap");
   const customWrap=document.getElementById("c-custom-wrap");
   const rawWrap=document.getElementById("c-raw-wrap");
   const hint=document.getElementById("c-out-hint");
@@ -7879,7 +7923,8 @@ function updateCashOutFields(){
   if(expWrap) expWrap.style.display=showExp?"block":"none";
   if(expNewWrap) expNewWrap.style.display=(showExp&&document.getElementById("c-expcat")?.value==="__new__")?"block":"none";
   if(personWrap) personWrap.style.display=showPerson?"block":"none";
-  if(empKindWrap) empKindWrap.style.display=showEmp?"block":"none";
+  const empNote=document.getElementById("c-emp-note");
+  if(empNote) empNote.style.display=showEmp?"block":"none";
   if(customWrap) customWrap.style.display=showOther?"block":"none";
   if(rawWrap) rawWrap.style.display=showRaw?"block":"none";
   const lbl=document.getElementById("c-person-lbl");
@@ -8086,10 +8131,17 @@ function showCashSupplierDebt(){
 
 // ── خرید نقدی مواد خام در صندوق ──
 let _cashMats=null;
+// ماده خام موجود را با نام تایپ‌شده پیدا می‌کند (بدون حساسیت به فاصله/نیم‌فاصله)
+function cashMatInfo(name){
+  const key=normNameKey(name);
+  if(!key||!Array.isArray(_cashMats)) return null;
+  return _cashMats.find(r=>normNameKey(r.material)===key)||null;
+}
+// لیست پیشنهادی مواد (datalist) — نام ماده تایپ می‌شود، اگر نبود ماده جدید ساخته می‌شود
 async function fillCashRawMaterials(force){
-  const sel=document.getElementById("c-raw-mat");
-  if(!sel) return;
-  const cur=sel.value;
+  const dl=document.getElementById("c-raw-mat-list");
+  const inp=document.getElementById("c-raw-mat");
+  if(!inp) return;
   if(!_cashMats||force){
     let list=null;
     try{ list=await sbGet("mat_stock","?select=material,unit,total_kg,avg_cost&order=material.asc"); }catch(e){}
@@ -8102,16 +8154,34 @@ async function fillCashRawMaterials(force){
     _cashMats=(list||[]).filter(r=>r&&r.material);
     if(!document.getElementById("c-raw-mat")) return;
   }
-  if(!_cashMats.length){sel.innerHTML='<option value="">— ماده‌ای ثبت نشده —</option>';return;}
-  sel.innerHTML=_cashMats.map(r=>{
+  if(!dl) return;
+  dl.innerHTML=_cashMats.map(r=>{
     const kg=+(r.total_kg||0);
-    return `<option value="${escHTML(String(r.material))}" data-unit="${escHTML(String(r.unit||matDefaultUnit(r.material)))}" data-cost="${+(+r.avg_cost||0)}">${escHTML(String(r.material))}${kg?` (موجودی: ${kg.toFixed(2)})`:""}</option>`;
+    const u=r.unit||matDefaultUnit(r.material);
+    const uTxt=isKnownUnit(u)?unitLabelFa(u):u;
+    return `<option value="${escHTML(String(r.material))}" label="${escHTML(String(r.material))}${kg?` — ${kg.toFixed(2)} ${escHTML(String(uTxt))}`:""}"></option>`;
   }).join("");
-  if(cur&&_cashMats.some(r=>String(r.material)===cur)) sel.value=cur;
+  // اگر مقدار فعلی خالی است، واحد همان ماده انتخاب شود
+  const cur=String(inp.value||"").trim();
+  const hit=cashMatInfo(cur);
+  if(hit) setCashRawUnit(hit.unit||matDefaultUnit(hit.material));
+}
+function setCashRawUnit(unit){
+  const u=document.getElementById("c-raw-unit");
+  if(!u||!unit) return;
+  const val=String(unit);
+  if(![...u.options].some(o=>o.value===val)){ u.innerHTML+=`<option value="${escHTML(val)}">${escHTML(val)}</option>`; }
+  u.value=val;
+}
+// هنگام تایپ نام ماده: واحد و بهای پیشنهادی همان ماده پر می‌شود
+function onCashRawMatInput(v){
+  const hit=cashMatInfo(v);
+  if(hit) setCashRawUnit(hit.unit||matDefaultUnit(hit.material));
+  updateRawPurchaseInfo();
 }
 
 function updateRawPurchaseInfo(){
-  const sel=document.getElementById("c-raw-mat");
+  const inp=document.getElementById("c-raw-mat");
   const qty=+(document.getElementById("c-raw-qty")?.value)||0;
   const priceEl=document.getElementById("c-raw-price");
   const info=document.getElementById("c-raw-info");
@@ -8121,8 +8191,9 @@ function updateRawPurchaseInfo(){
   // برچسب بهای واحد با ارز صندوق هم‌تراز می‌شود (؋ یا $)
   const priceLbl=document.getElementById("c-raw-price-lbl");
   if(priceLbl) priceLbl.textContent="بهای واحد ("+meta.sym+")";
-  const opt=sel?.selectedOptions?.[0]||null;
-  const avg=+(opt?.dataset?.cost||0);
+  const typed=String(inp?.value||"").trim();
+  const hit=cashMatInfo(typed);
+  const avg=+(hit?.avg_cost||0);
   const rate=+S.usdRate||68;
   // اگر بهای واحد خالی است، بهای میانگین فعلی انبار (تبدیل‌شده به ارز صندوق) پیشنهاد می‌شود
   const suggest=code==="AFN"?avg:(avg>0?+(avg/rate).toFixed(2):0);
@@ -8130,12 +8201,17 @@ function updateRawPurchaseInfo(){
   const price=+(priceEl?.value)||0;
   const total=+((qty*price).toFixed(2));
   if(info){
-    const unit=opt?.dataset?.unit||matDefaultUnit(sel?.value||"")||"";
+    const unit=document.getElementById("c-raw-unit")?.value||(hit?.unit||matDefaultUnit(typed)||"");
+    const unitTxt=isKnownUnit(unit)?unitLabelFa(unit):unit;
+    const isNew=!!typed&&!hit;
+    info.className="ib "+(isNew?"warn":"info");
+    info.style.fontSize="10.5px";
     info.innerHTML=(qty>0&&price>0)
-      ? `مجموع خرید: <b>${money(total)}</b> | مقدار: <b>${qty} ${escHTML(String(unit))}</b>`+
+      ? `مجموع خرید: <b>${money(total)}</b> | مقدار: <b>${qty} ${escHTML(String(unitTxt))}</b>`+
         (code!=="AFN"?` <span style="color:var(--t2)">| معادل افغانی: ${afn(total*rate)} (نرخ ${afn(rate)})</span>`:"")+
         (avg?` <span style="color:var(--t2)">| بهای میانگین فعلی: ${afn(avg)}</span>`:"")
       : `مقدار و بهای واحد را بنویس — مبلغ صندوق اتومات حساب می‌شود.`+(avg?` <span style="color:var(--t2)">بهای میانگین فعلی: ${afn(avg)}</span>`:"");
+    if(isNew) info.innerHTML+=`<div style="font-size:10px;color:var(--og);margin-top:3px">➕ «${escHTML(typed)}» در انبار نیست — با همین خرید به‌عنوان ماده جدید ثبت می‌شود.</div>`;
   }
   // مبلغ صندوق از مقدار × بهای واحد پر می‌شود
   const amtEl=document.getElementById("c-amt");
@@ -8313,17 +8389,21 @@ async function submitCash(){
   // خرید نقدی مواد خام — مبلغ همیشه از «مقدار × بهای واحد» گرفته می‌شود
   let rawBuy=null;
   if(cat==="out"&&payKind==="raw_purchase"){
-    const mat=document.getElementById("c-raw-mat")?.value||"";
+    // نام ماده تایپ می‌شود؛ اگر در انبار نبود با همین خرید به‌عنوان ماده جدید ثبت می‌شود
+    const mat=String(document.getElementById("c-raw-mat")?.value||"").trim();
     const qty=+(document.getElementById("c-raw-qty")?.value)||0;
     const price=+(document.getElementById("c-raw-price")?.value)||0;
-    if(!mat){setMsg('<div class="ib err">ماده خام را انتخاب کن!</div>');return;}
+    if(!mat){setMsg('<div class="ib err">نام ماده خام را بنویس یا از لیست انتخاب کن!</div>');return;}
     if(!(qty>0)){setMsg('<div class="ib err">مقدار خرید را بنویس!</div>');return;}
     if(!(price>0)){setMsg('<div class="ib err">بهای واحد را بنویس!</div>');return;}
-    const unit=document.querySelector("#c-raw-mat option:checked")?.dataset?.unit||matDefaultUnit(mat);
-    rawBuy={material:mat,qty:+qty,price:+price,unit,total:+((qty*price).toFixed(2))};
+    const hit=cashMatInfo(mat);
+    const unit=document.getElementById("c-raw-unit")?.value||hit?.unit||matDefaultUnit(mat);
+    // نام یکسان‌سازی‌شده ماده موجود استفاده می‌شود تا دو ردیف با نام نزدیک ساخته نشود
+    const matName=hit?hit.material:mat;
+    rawBuy={material:matName,qty:+qty,price:+price,unit,total:+((qty*price).toFixed(2)),isNew:!hit};
     amt=rawBuy.total;
     const amtEl=document.getElementById("c-amt"); if(amtEl) amtEl.value=rawBuy.total;
-    desc=`خرید مواد خام: ${mat} — ${qty} ${unit} × ${currency==="AFN"?afn(price):usd(price)}`;
+    desc=`خرید مواد خام: ${matName} — ${qty} ${isKnownUnit(unit)?unitLabelFa(unit):unit} × ${currency==="AFN"?afn(price):usd(price)}`;
     const descEl=document.getElementById("c-desc"); if(descEl) descEl.value=desc;
   }
 
@@ -8441,8 +8521,9 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN",ra
     personId=sel?.value||"";
     if(!personId){setMsg('<div class="ib err">کارمند را انتخاب کن! (اول در بخش کارمندان کارمند ثبت کن)</div>');return;}
     personName=sel.options[sel.selectedIndex]?.text||"";
-    empKind=document.getElementById("c-empkind")?.value||"salary";
-    cashType=(empKind==="advance"?"پیش‌پرداخت معاش — ":"معاش — ")+personName;
+    // همه پرداخت‌های کارمند یک نوع ثابت دارند تا صندوق ↔ حساب کارمند همیشه جفت شوند
+    empKind="salary";
+    cashType="پرداخت معاش";
   }else if(kind==="loan_out"){
     cashType="قرض داده شده";
   }else if(kind==="supplier_prepay"){
@@ -8482,8 +8563,26 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN",ra
         return;
       }
       _suppUnifiedCache=null;
+    }else if(kind==="employee_pay"){
+      // پرداخت دالری معاش: دفتر کارمند با معادل افغانی ثبت می‌شود تا حساب کارمند ↔ صندوق جفت بماند
+      const rate=+S.usdRate||68;
+      const afnAmt=+(amt*rate).toFixed(2);
+      const body={employee_id:+personId,employee_name:personName,date,payment_date:date,amount_afn:afnAmt,type:empKind};
+      const noteTxt=(desc?desc+" ":"")+`(${usd(amt)} × ${rate})`;
+      window._lastSBError=null;
+      let r=null;
+      if(cashId!=null) r=await sbPost("employee_payments",{...body,cash_tx_id:cashId,notes:_empNotesDisplay(noteTxt)});
+      if(!r){
+        window._lastSBError=null;
+        r=await sbPost("employee_payments",{...body,notes:_empNotesWithCash(noteTxt,cashId)});
+      }
+      if(!r){
+        if(cashId) await sbDelete("cash_ledger","?id=eq."+encodeURIComponent(cashId));
+        setMsg('<div class="ib err">خطا در ثبت پرداخت معاش — تراکنش صندوق برگشت داده شد.</div>');
+        return;
+      }
+      _empPaysAll=[]; _empOrphanChecked=false;
     }else if(kind==="raw_purchase"){
-      // خرید دالری مواد خام → همین حالا با نرخ دالر به افغانی تبدیل و در انبار/خرید مواد ثبت می‌شود
       const r=await applyRawPurchaseCash(rawBuy,+(amt*rate).toFixed(2),date,supp);
       if(!r.ok){
         if(cashId) await sbDelete("cash_ledger","?id=eq."+encodeURIComponent(cashId));
@@ -8501,6 +8600,7 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN",ra
       if(document.getElementById("page-supp")?.classList.contains("active")) renderSupp();
       else await refreshSuppMap();
     }
+    if(kind==="employee_pay"&&document.getElementById("page-emp")?.classList.contains("active")) renderEmp();
     if(usdWarn) alert("⚠️ خرید ثبت شد ولی: "+usdWarn);
     return;
   }
@@ -8520,12 +8620,20 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN",ra
     });
     if(!r){ok=false;extraErr=window._lastSBError||"";}
   }else if(kind==="employee_pay"){
-    window._lastSBError=null;
-    const r=await sbPost("employee_payments",{
+    // پرداخت کارمند ↔ تراکنش صندوق دوطرفه لینک می‌شود (cash_tx_id؛ اگر ستون نبود، مارکر notes)
+    const body={
       employee_id:+personId,employee_name:personName,
-      date,payment_date:date,amount_afn:amt,type:empKind,notes:desc||cashType
-    });
+      date,payment_date:date,amount_afn:amt,type:empKind
+    };
+    window._lastSBError=null;
+    let r=null;
+    if(cashId!=null) r=await sbPost("employee_payments",{...body,cash_tx_id:cashId,notes:_empNotesDisplay(desc||"")});
+    if(!r){
+      window._lastSBError=null;
+      r=await sbPost("employee_payments",{...body,notes:_empNotesWithCash(desc||"",cashId)});
+    }
     if(!r){ok=false;extraErr=window._lastSBError||"";}
+    else{ _empPaysAll=[]; _empOrphanChecked=false; }
   }else if(kind==="supplier_prepay"){
     // مانده تامین‌کننده کم می‌شود؛ منفی شدن یعنی ما نزد او اعتبار داریم
     window._lastSBError=null;
@@ -9301,6 +9409,138 @@ function empNotesWithOpening(notes,amount){
   const n=Math.max(0,+amount||0);
   return n>0?(base?base+" ":"")+`[[OPEN_ADV:${n}]]`:base;
 }
+
+// ══ منبع واحد محاسبه حساب کارمند ══
+// همین تابع در صفحه کارمندان، حساب سرکاریگران (تنظیمات)، تاریخچه پرداخت و ترازنامه استفاده می‌شود
+// تا «معاش + اجرت»، «پرداخت شده» و «باقی/قرضدار» همه‌جا یک عدد باشد.
+let _empPaysAll=[];       // آخرین فهرست employee_payments بارگذاری‌شده
+let _empWageRowsAll=[];   // آخرین ردیف‌های production (اجرت)
+let _empOrphanChecked=false;
+
+// شناسه تراکنش صندوقِ لینک‌شده به یک پرداخت کارمند
+// (اول ستون cash_tx_id، بعد مارکر [[CASH:...]] در notes برای ردیف‌های قدیمی)
+function _empPayCashId(p){
+  if(!p) return null;
+  const direct=p.cash_tx_id??p.cash_ledger_id??null;
+  if(direct!==null&&direct!==undefined&&String(direct).trim()!=="") return String(direct).trim();
+  const m=String(p.notes||"").match(/\[\[CASH:([^\]]+)\]\]/);
+  return m?String(m[1]).trim():null;
+}
+// یادداشت تمیز (بدون مارکرهای داخلی) برای نمایش به کاربر
+function _empNotesDisplay(notes){
+  return String(notes||"")
+    .replace(/\[\[CASH:[^\]]*\]\]/g,"")
+    .replace(/\[\[OPEN_ADV:-?\d+(?:\.\d+)?\]\]/g,"")
+    .replace(/[ \t]{2,}/g," ")
+    .trim();
+}
+// یادداشت + مارکر تراکنش صندوق (اتصال دوطرفه صندوق ↔ پرداخت کارمند)
+function _empNotesWithCash(notes,cashId){
+  const base=_empNotesDisplay(notes);
+  if(cashId===null||cashId===undefined||String(cashId).trim()==="") return base;
+  return (base?base+" ":"")+`[[CASH:${String(cashId).trim()}]]`;
+}
+// آیا این پرداخت به این کارمند تعلق دارد؟ (اول شناسه، بعد نام یکسان‌سازی‌شده)
+function _empPayMatches(p,emp){
+  if(!p||!emp) return false;
+  if(p.employee_id!=null&&emp.id!=null&&String(p.employee_id)===String(emp.id)) return true;
+  const pk=normNameKey(p.employee_name);
+  return !!pk&&pk===normNameKey(emp.name_fa||emp.name||"");
+}
+// جمع خالص پرداخت‌ها (کسر با علامت منفی)
+function _empPaidSum(emp,pays){
+  return (Array.isArray(pays)?pays:_empPaysAll||[]).reduce((a,p)=>{
+    if(!_empPayMatches(p,emp)) return a;
+    const v=+p.amount_afn||0;
+    return a+(p.type==="deduction"?-v:v);
+  },0);
+}
+// جمع‌بندی واحد هر کارمند — تنها منبع محاسبه در کل برنامه
+function getEmployeeSummary(emp,paysRows,wageRows){
+  const salary=+(emp?.salary_amount||0);
+  const wage=emp?._virtual?(+emp._wage||0):workerWageForEmployee(emp,wageRows||_empWageRowsAll||[]);
+  const opening=emp?._virtual?0:empOpeningAdvance(emp||{});
+  const paid=opening+_empPaidSum(emp,paysRows);
+  const totalEarned=salary+wage;
+  const remaining=totalEarned-paid;
+  return{
+    id:emp?.id??null,
+    name:String(emp?.name_fa||emp?.name||"—"),
+    salary,wage,opening,
+    totalEarned,totalPaid:paid,paid,remaining,rem:remaining,
+    isDebtor:remaining<-0.009,
+    debt:remaining<0?Math.abs(remaining):0,
+    due:remaining>0?remaining:0
+  };
+}
+// آیا نوع تراکنش صندوق، یک پرداخت به کارمند است؟
+function _isCashEmpPayType(t){
+  const s=String(t||"").trim();
+  if(!s) return false;
+  if(s.includes("تامین‌کننده")||s.includes("تامین کننده")) return false;
+  return s.includes("معاش")||s.includes("پیش‌پرداخت")||s.includes("پیش پرداخت")||s.includes("اجرت کارمند");
+}
+// نام کارمند از یک ردیف صندوق (شرح، وگرنه بخش بعد از «—» در نوع)
+function _empNameFromCashRow(row){
+  const desc=String(row?.description||"").trim();
+  if(desc) return desc;
+  const parts=String(row?.type||"").split("—");
+  return parts.length>1?parts[parts.length-1].trim():"";
+}
+// پیدا کردن پرداخت کارمندِ متناظر با یک تراکنش صندوق
+// (۱: ستون cash_tx_id ، ۲: مارکر notes ، ۳: تطبیق تاریخ + مبلغ + نام)
+async function _findEmpPayForCash(cashRow){
+  if(!cashRow) return null;
+  const cid=String(cashRow.id??"").trim();
+  if(cid){
+    const byCol=await sbGetQuiet("employee_payments",`?cash_tx_id=eq.${encodeURIComponent(cid)}&select=*`);
+    if(Array.isArray(byCol)&&byCol.length) return byCol[0];
+    const byMarker=await sbGetQuiet("employee_payments",`?notes=like.${encodeURIComponent("*[[CASH:"+cid+"]]*")}&select=*`);
+    if(Array.isArray(byMarker)&&byMarker.length) return byMarker[0];
+  }
+  const amt=+(cashRow.amount_out||0);
+  if(!(amt>0)) return null;
+  let cands=[];
+  try{
+    cands=(await sbGet("employee_payments",`?select=*&amount_afn=eq.${amt}&date=eq.${encodeURIComponent(cashRow.date||"")}`))||[];
+  }catch(e){ return null; }
+  if(!cands.length) return null;
+  const nm=String(cashRow.description||"").trim();
+  if(nm){
+    const nk=normNameKey(nm);
+    const hit=cands.find(p=>normNameKey(p.employee_name)===nk)
+      ||cands.find(p=>String(cashRow.type||"").includes(String(p.employee_name||"\u0000")));
+    if(hit) return hit;
+  }
+  return cands.length===1?cands[0]:null;
+}
+// پاکسازی ردیف‌های یتیم: پرداختی که تراکنش صندوقِ لینک‌شده‌اش حذف شده است
+// (یک‌بار در هر نشست اجرا می‌شود تا پرداخت‌های تکراری در KPI نمانند)
+async function cleanOrphanEmployeePayments(pays){
+  const rows=Array.isArray(pays)?pays:((await sbGet("employee_payments","?select=*"))||[]);
+  if(!Array.isArray(rows)||!rows.length||_empOrphanChecked) return rows||[];
+  _empOrphanChecked=true;
+  try{
+    const linked=rows.filter(p=>_empPayCashId(p)!=null);
+    if(!linked.length) return rows;
+    const ids=[...new Set(linked.map(p=>_empPayCashId(p)))];
+    const found=await sbGetQuiet("cash_ledger",`?select=id&id=in.(${ids.map(encodeURIComponent).join(",")})`);
+    if(!Array.isArray(found)) return rows; // خطای خواندن → هیچ ردیفی حذف نمی‌شود
+    const alive=new Set(found.map(r=>String(r.id)));
+    const dead=linked.filter(p=>!alive.has(String(_empPayCashId(p))));
+    if(!dead.length) return rows;
+    const deadIds=new Set();
+    for(const p of dead){
+      if((await sbDelete("employee_payments","?id=eq."+encodeURIComponent(p.id)))!==null) deadIds.add(String(p.id));
+    }
+    if(!deadIds.size) return rows;
+    console.info("🧹 orphan employee_payments پاک شد:",deadIds.size);
+    return rows.filter(p=>!deadIds.has(String(p.id)));
+  }catch(e){
+    console.warn("cleanOrphanEmployeePayments:",e);
+    return rows;
+  }
+}
 let _editEmpId=null;
 let _allEmps=[];
 async function openEditEmp(id){
@@ -9357,25 +9597,45 @@ async function renderEmp(){
   _empList=rows;
   _allEmps=rows;
   document.getElementById("emp-cnt").textContent=rows.filter(r=>r.is_active!==false).length;
-  const [pays,wageRowsRaw]=await Promise.all([
-    sbGet("employee_payments"),
+  const [paysRaw,wageRowsRaw]=await Promise.all([
+    sbGet("employee_payments","?order=id.desc"),
     sbGet("production","?select=worker,employee_id,total_wage,voucher_no")
   ]);
   const wageRows=wageRowsRaw||[];
-  // فقط پرداخت‌های همین ماه شمسی در «باقی معاش» حساب می‌شوند
-  const _curMonth=today().slice(0,7);
-  const payMap={};
-  pays.filter(p=>_expFaDate(p.date).slice(0,7)===_curMonth).forEach(p=>{
-    if(!payMap[p.employee_id]) payMap[p.employee_id]={paid:0};
-    if(p.type==="deduction") payMap[p.employee_id].paid-=+p.amount_afn||0;
-    else payMap[p.employee_id].paid+=+p.amount_afn||0;
+  _empWageRowsAll=wageRows;
+  // ۱) ردیف‌های یتیم (پرداختی که تراکنش صندوقِ لینک‌شده‌اش حذف شده) یک‌بار پاک می‌شوند
+  const pays=await cleanOrphanEmployeePayments(paysRaw||[]);
+  _empPaysAll=pays;
+  // ۲) کارگرانی که در employees نیستند ولی در حساب اجرت (production) اجرت دارند — مثل «دفتر»
+  const virtualWage={};
+  wageRows.forEach(r=>{
+    const w=+r.total_wage||0;
+    const nm=String(r.worker||"").trim();
+    if(!w||!nm) return;
+    const matched=rows.some(e=>
+      (r.employee_id!=null&&String(r.employee_id)===String(e.id))||employeeNameMatches(e,nm)
+    );
+    if(matched) return;
+    virtualWage[nm]=(virtualWage[nm]||0)+w;
   });
-  const totalWage=rows.reduce((a,r)=>a+(+r.salary_amount||0),0)
-    +wageRows.reduce((a,r)=>a+(+r.total_wage||0),0);
-  const totalOpening=rows.reduce((a,r)=>a+empOpeningAdvance(r),0);
-  const totalPaid=Object.values(payMap).reduce((a,r)=>a+(r.paid||0),0)+totalOpening;
+  // ۳) جمع‌بندی واحد هر کارمند — همین تابع در تنظیمات و تاریخچه پرداخت هم استفاده می‌شود
+  const sums=rows.map(e=>getEmployeeSummary(e,pays,wageRows));
+  const sumById={};
+  sums.forEach(s=>{ if(s.id!=null) sumById[String(s.id)]=s; });
+  const _sumOf=emp=>{
+    if(emp?._virtual) return getEmployeeSummary(emp,pays,wageRows);
+    return (emp?.id!=null&&sumById[String(emp.id)])||getEmployeeSummary(emp,pays,wageRows);
+  };
+  const virtualSums=Object.entries(virtualWage).map(([nm,wage])=>
+    getEmployeeSummary({_virtual:true,id:null,name_fa:nm,salary_amount:0,_wage:wage},pays,wageRows));
+  const allSums=sums.concat(virtualSums);
+  const totalWage=allSums.reduce((a,s)=>a+s.totalEarned,0);
+  const totalDue=allSums.reduce((a,s)=>a+s.due,0);
+  const totalDebt=allSums.reduce((a,s)=>a+s.debt,0);
   document.getElementById("emp-wage").textContent=afn(totalWage);
-  document.getElementById("emp-rem").textContent=afn(Math.max(0,totalWage-totalPaid));
+  document.getElementById("emp-rem").textContent=afn(totalDue);
+  const debtEl=document.getElementById("emp-debt");
+  if(debtEl) debtEl.textContent=afn(totalDebt);
   // KPI شاگردان بسته‌بندی
   const apprentices=rows.filter(r=>r.type==="apprentice");
   const kpiEl=document.getElementById("apprentice-kpi");
@@ -9383,12 +9643,13 @@ async function renderEmp(){
   if(kpiEl&&kpiList&&apprentices.length>0){
     kpiEl.style.display="block";
     kpiList.innerHTML=apprentices.map(a=>{
-      const opening=empOpeningAdvance(a);
-      const pd=(payMap[a.id]?.paid||0)+opening;
-      const rem=(+a.salary_amount||0)-pd;
+      const s=_sumOf(a);
+      const opening=s.opening;
+      const pd=s.paid;
+      const rem=s.remaining;
       return`<div style="background:var(--b3);border-radius:8px;padding:8px 12px;flex:1;min-width:120px">
         <div style="font-size:12px;font-weight:700;margin-bottom:4px">${a.name_fa||a.name||"—"}</div>
-        <div style="font-size:10px;color:var(--t2)">معاش ماهانه: <span style="color:var(--gd);font-weight:700">${afn(a.salary_amount||0)}</span></div>
+        <div style="font-size:10px;color:var(--t2)">معاش ماهانه: <span style="color:var(--gd);font-weight:700">${afn(s.salary)}</span></div>
         <div style="font-size:10px;color:var(--t2)"${opening?` title="شامل پیش‌پرداخت/بدهی افتتاحیه: ${afn(opening)}"`:""}>پرداخت شده: <span style="color:var(--gr);font-weight:700">${afn(pd)}</span></div>
         <div style="font-size:10px;margin-top:4px">${rem>0?`<span style="color:var(--rd);font-weight:700">باقی: ${afn(rem)}</span>`:rem<0?`<span style="color:var(--rd);font-weight:700">قرضدار / پیش‌پرداخت: ${afn(Math.abs(rem))}</span>`:'<span style="color:var(--gr)">✅ تسویه</span>'}</div>
         <div style="display:flex;gap:4px;margin-top:6px">
@@ -9402,18 +9663,6 @@ async function renderEmp(){
 
   let list=rows;
   if(_empFilter!=="all") list=list.filter(r=>r.type===_empFilter);
-  // کارگرانی که در employees نیستند ولی در حساب اجرت (production) اجرت دارند — مثل «دفتر»
-  const virtualWage={};
-  wageRows.forEach(r=>{
-    const w=+r.total_wage||0;
-    const nm=String(r.worker||"").trim();
-    if(!w||!nm) return;
-    const matched=rows.some(e=>
-      (r.employee_id!=null&&String(r.employee_id)===String(e.id))||employeeNameMatches(e,nm)
-    );
-    if(matched) return;
-    virtualWage[nm]=(virtualWage[nm]||0)+w;
-  });
   if(_empFilter==="all"||_empFilter==="worker"){
     list=list.concat(Object.entries(virtualWage).map(([nm,wage])=>({
       _virtual:true,id:null,name_fa:nm,type:"worker",department:"حساب اجرت سرکاریگر",
@@ -9421,17 +9670,18 @@ async function renderEmp(){
     })));
   }
   document.getElementById("emp-tbody").innerHTML=list.length?list.map((e,i)=>{
-    const opening=e._virtual?0:empOpeningAdvance(e);
-    const pd=(payMap[e.id]?.paid||0)+opening;
-    const wage=e._virtual?(+e._wage||0):workerWageForEmployee(e,wageRows);
-    const rem=(+e.salary_amount||0)+wage-pd;
+    const s=_sumOf(e);
+    const opening=s.opening;
+    const pd=s.paid;
+    const wage=s.wage;
+    const rem=s.remaining;
     return`<tr${e._virtual?' style="background:rgba(212,168,67,.05)"':""}>
       <td style="color:var(--t3)">${i+1}</td>
       <td style="font-weight:700">${e.name_fa||e.name||"—"}</td>
       <td><span class="bb bbl">${EMP_ROLE_LABEL[e.type]||e.type}</span></td>
       <td style="color:var(--t2)">${e.department||"—"}</td>
       <td style="color:var(--t2)">${EMP_STYPE_LABEL[e.salary_type]||e.salary_type}</td>
-      <td class="tdr" style="color:var(--gd);font-weight:700">${afn(e.salary_amount||0)}</td>
+      <td class="tdr" style="color:var(--gd);font-weight:700">${afn(s.salary)}</td>
       <td class="tdr" style="color:var(--bl)">${afn(wage)}</td>
       <td class="tdr" style="color:var(--gr)"${opening?` title="شامل پیش‌پرداخت/بدهی افتتاحیه: ${afn(opening)}"`:""}>${afn(pd)}</td>
       <td class="tdr">${rem>0?`<span class="bb br2">${afn(rem)}</span>${opening?`<div style="font-size:9px;color:var(--t3);margin-top:2px">پیش‌پرداخت افتتاحیه: ${afn(opening)} (کسر شد)</div>`:""}`:rem<0?`<span class="bb br2">قرضدار / پیش‌پرداخت: ${afn(Math.abs(rem))}</span>`:'<span class="bb bg2">تسویه</span>'}</td>
@@ -9491,7 +9741,7 @@ async function saveAddEmp(){
   } else document.getElementById("ae-msg").innerHTML='<div class="ib err">خطا — دوباره امتحان کن</div>';
 }
 
-function openEmpPay(id,name){
+async function openEmpPay(id,name){
   document.getElementById("ep-empid").value=id;
   document.getElementById("ep-empname").value=name;
   document.getElementById("ep-date").value=today();
@@ -9499,6 +9749,23 @@ function openEmpPay(id,name){
   document.getElementById("ep-notes").value="";
   document.getElementById("ep-msg").innerHTML="";
   openModal("modalEmpPay");
+  // نمایش باقی/قرض‌داری فعلی همین کارمند (همان محاسبه صفحه کارمندان)
+  const info=document.getElementById("ep-rem-info");
+  if(info){
+    info.style.display="none"; info.innerHTML="";
+    try{
+      const er=await sbGet("employees","?id=eq."+encodeURIComponent(id)+"&select=*")||[];
+      if(er[0]){
+        const pays=_empPaysAll.length?_empPaysAll:(await sbGet("employee_payments","?order=id.desc")||[]);
+        _empPaysAll=pays;
+        const s=getEmployeeSummary(er[0],pays,_empWageRowsAll);
+        info.style.display="block";
+        info.innerHTML=s.isDebtor
+          ?`قرضدار / پیش‌پرداخت فعلی: <b style="color:var(--rd)">${afn(s.debt)}</b> — معاش + اجرت: ${afn(s.totalEarned)} | پرداخت شده: ${afn(s.totalPaid)}`
+          :`باقی معاش فعلی: <b style="color:var(--gd)">${afn(s.due)}</b> — معاش + اجرت: ${afn(s.totalEarned)} | پرداخت شده: ${afn(s.totalPaid)}`;
+      }
+    }catch(e){}
+  }
 }
 async function saveEmpPay(){
   const empId=+(document.getElementById("ep-empid").value);
@@ -9508,21 +9775,16 @@ async function saveEmpPay(){
   const payType=document.getElementById("ep-type").value;
   const msgEl=document.getElementById("ep-msg");
   if(!amt){msgEl.innerHTML='<div class="ib err">مبلغ الزامی</div>';return;}
-  // ── کنترول باقی معاش (فقط برای معاش ماهانه) ──
-  let empSal=0, empSType="monthly", empOpening=0;
+  // ── کنترول باقی معاش با همان محاسبه واحد (برای معاش و پیش‌پرداخت) ──
   try{
-    const er=await sbGet("employees","?id=eq."+empId+"&select=*")||[];
-    empSal=+(er[0]?.salary_amount||0); empSType=er[0]?.salary_type||"monthly";
-    empOpening=empOpeningAdvance(er[0]||{});
-    const pays=await sbGet("employee_payments","?employee_id=eq."+empId+"&select=amount_afn,type,date")||[];
-    // باقی معاش = معاش ماهانه − پرداخت‌های همین ماه − پیش‌پرداخت/بدهی افتتاحیه
-    const curMonth=today().slice(0,7);
-    const netPaid=pays.filter(p=>_expFaDate(p.date).slice(0,7)===curMonth)
-      .reduce((a,p)=>a+(p.type==="deduction"?-(+p.amount_afn||0):(+p.amount_afn||0)),0);
-    const rem=Math.max(0,empSal-netPaid-empOpening);
-    if(payType!=="deduction"&&empSType==="monthly"&&empSal>0&&amt>rem+0.01){
-      msgEl.innerHTML=`<div class="ib err">مبلغ از باقی معاش بیشتر است — باقی: ${afn(rem)}</div>`;
-      return;
+    const er=await sbGet("employees","?id=eq."+encodeURIComponent(empId)+"&select=*")||[];
+    if(er[0]&&payType!=="deduction"&&payType!=="bonus"){
+      const pays=_empPaysAll.length?_empPaysAll:(await sbGet("employee_payments","?order=id.desc")||[]);
+      const s=getEmployeeSummary(er[0],pays,_empWageRowsAll);
+      if(s.totalEarned>0&&!s.isDebtor&&amt>s.due+0.01){
+        msgEl.innerHTML=`<div class="ib err">مبلغ از باقی معاش بیشتر است — باقی: ${afn(s.due)}<br>اگر پیش‌پرداخت است، مبلغ را کم کن یا نوع را «پیش‌پرداخت» بگذار.</div>`;
+        return;
+      }
     }
   }catch(e){}
   document.getElementById("ep-btn").disabled=true;document.getElementById("ep-btn").textContent="در حال ذخیره...";
@@ -9531,6 +9793,7 @@ async function saveEmpPay(){
   let cashId=null;
   if(payType!=="deduction"){
     window._lastSBError=null;
+    // نوع تراکنش صندوق همیشه ثابت «پرداخت معاش» است تا همه پرداخت‌های کارمندان یک‌جا شناسایی شوند
     const cash=await sbPost("cash_ledger",{
       date:payDate,category:"out",type:"پرداخت معاش",description:empName,
       amount_in:0,amount_out:amt
@@ -9540,41 +9803,129 @@ async function saveEmpPay(){
       msgEl.innerHTML=sbErrorHTML("خطا در ثبت خروجی صندوق — پرداخت ثبت نشد");
       return;
     }
-    cashId=cash[0]?.id;
+    cashId=cash[0]?.id??null;
   }
-  // ۲) ثبت پرداخت؛ اگر شکست خورد خروجی صندوق برگشت داده می‌شود
-  window._lastSBError=null;
-  const res=await sbPost("employee_payments",{
+  // ۲) ثبت پرداخت با اتصال دوطرفه به صندوق (cash_tx_id؛ اگر ستون نبود، مارکر در notes)
+  const noteRaw=document.getElementById("ep-notes").value;
+  const payBody={
     employee_id:empId,employee_name:empName,
     date:payDate,
     payment_date:payDate,
     amount_afn:amt,
-    type:payType,
-    notes:document.getElementById("ep-notes").value
-  });
+    type:payType
+  };
+  window._lastSBError=null;
+  let res=null;
+  if(cashId!=null) res=await sbPost("employee_payments",{...payBody,cash_tx_id:cashId,notes:_empNotesDisplay(noteRaw)});
+  if(!res){
+    // دیتابیس قدیمی ستون cash_tx_id ندارد → مارکر داخل notes
+    window._lastSBError=null;
+    res=await sbPost("employee_payments",{...payBody,notes:_empNotesWithCash(noteRaw,cashId)});
+  }
   document.getElementById("ep-btn").disabled=false;document.getElementById("ep-btn").textContent="ثبت پرداخت ✓";
   if(!res){
-    if(cashId) await sbDelete("cash_ledger","?id=eq."+encodeURIComponent(cashId));
+    if(cashId!=null) await sbDelete("cash_ledger","?id=eq."+encodeURIComponent(cashId));
     msgEl.innerHTML=sbErrorHTML("خطا در ثبت پرداخت — خروجی صندوق برگشت داده شد");
     return;
   }
   msgEl.innerHTML='<div class="ib ok">✅ ثبت شد! (هم صندوق، هم پرداخت معاش)</div>';
+  _empPaysAll=[]; _empOrphanChecked=false;
   showSaved();
   if(typeof refreshAll==="function") await refreshAll("emp payment");
   setTimeout(()=>{closeModal("modalEmpPay");renderEmp();},1000);
 }
 async function showEmpPays(id,name){
-  const pays=await sbGet("employee_payments",`?employee_id=eq.${id}&order=id.desc`)||[];
+  // همه پرداخت‌ها خوانده و با همان قاعده واحد به این کارمند نسبت داده می‌شوند
+  // (بعضی ردیف‌های قدیمی employee_id ندارند و فقط با نام پیدا می‌شوند)
+  const all=await sbGet("employee_payments","?order=id.desc")||[];
+  _empPaysAll=all;
+  const emp={id:id,name_fa:name,name:name};
+  const pays=all.filter(p=>_empPayMatches(p,emp));
   const sec=document.getElementById("emp-pay-section");
   document.getElementById("emp-pay-title").textContent=`💵 پرداخت‌های ${name}`;
-  document.getElementById("emp-pay-tbody").innerHTML=pays.length?pays.map(p=>`<tr>
-    <td>${p.date}</td>
+  const rowHTML=p=>`<tr>
+    <td>${p.date||p.payment_date||"—"}</td>
     <td><span class="bb ${p.type==="deduction"?"br2":p.type==="advance"?"by2":"bg2"}">${p.type==="salary"?"معاش":p.type==="advance"?"پیش‌پرداخت":p.type==="bonus"?"پاداش":"کسر"}</span></td>
     <td class="tdr" style="font-weight:700;color:${p.type==="deduction"?"var(--rd)":"var(--gr)"}">${afn(p.amount_afn)}</td>
-    <td style="color:var(--t2)">${p.notes||"—"}</td>
-  </tr>`).join(""):'<tr><td colspan="4" style="text-align:center;padding:12px;color:var(--t3)">هیچ پرداختی ثبت نشده</td></tr>';
+    <td style="color:var(--t2)">${_empNotesDisplay(p.notes)||"—"}</td>
+    <td><button onclick="deleteEmpPay('${String(p.id).replace(/'/g,"")}','${String(name).replace(/['\\]/g,"")}')" title="حذف پرداخت + تراکنش صندوق" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button></td>
+  </tr>`;
+  document.getElementById("emp-pay-tbody").innerHTML=pays.length?pays.map(rowHTML).join("")
+    :'<tr><td colspan="5" style="text-align:center;padding:12px;color:var(--t3)">هیچ پرداختی ثبت نشده</td></tr>';
   sec.style.display="block";
   sec.scrollIntoView({behavior:"smooth"});
+}
+
+// حذف یک پرداخت کارمند + تراکنش صندوقِ لینک‌شده (هم شناسه عددی، هم رشته‌ای/UUID)
+async function deleteEmpPay(payId,name){
+  const id=String(payId??"").trim();
+  if(!id) return;
+  if(!confirm(`پرداخت ${name||""} حذف شود؟\nتراکنش مربوط در صندوق هم حذف می‌شود تا هر دو طرف یکی بمانند.`)) return;
+  // ۱) پیدا کردن پرداخت (شناسه ممکن است عدد یا UUID باشد)
+  let pay=null;
+  try{
+    const r=await sbGet("employee_payments","?id=eq."+encodeURIComponent(id)+"&select=*");
+    pay=Array.isArray(r)&&r.length?r[0]:null;
+  }catch(e){}
+  if(!pay) pay=(_empPaysAll||[]).find(p=>String(p.id)===id)||null;
+  // ۲) پیدا کردن تراکنش صندوق متناظر (اول لینک، بعد تاریخ + مبلغ + نام)
+  let cashRow=null;
+  const cashId=_empPayCashId(pay);
+  if(cashId!=null){
+    const r=await sbGetQuiet("cash_ledger",`?select=*&id=eq.${encodeURIComponent(cashId)}`);
+    if(Array.isArray(r)&&r.length) cashRow=r[0];
+  }
+  // فقط وقتی هیچ لینکی وجود ندارد، تطبیق تاریخ + مبلغ انجام می‌شود
+  // (اگر لینک هست ولی تراکنش پیدا نشد، تراکنش دیگری پاک نمی‌شود)
+  if(!cashRow&&pay&&cashId==null){
+    const amt=+pay.amount_afn||0;
+    const d=pay.date||pay.payment_date||"";
+    const cands=await sbGetQuiet("cash_ledger",
+      `?select=*&category=eq.out&amount_out=eq.${amt}&date=eq.${encodeURIComponent(d)}&order=id.desc`);
+    if(Array.isArray(cands)&&cands.length){
+      cashRow=cands.find(c=>_isCashEmpPayType(c.type)&&normNameKey(_empNameFromCashRow(c))===normNameKey(pay.employee_name))
+        ||cands.find(c=>_isCashEmpPayType(c.type))
+        ||null;
+    }
+  }
+  // ۳) اول پرداخت حذف می‌شود؛ اگر نشد صندوق دست‌نخورده می‌ماند
+  const payDel=await sbDelete("employee_payments","?id=eq."+encodeURIComponent(id));
+  if(payDel===null){
+    alert("❌ حذف پرداخت ناموفق بود.");
+    return;
+  }
+  if(cashRow){
+    const cd=await sbDelete("cash_ledger","?id=eq."+encodeURIComponent(String(cashRow.id)));
+    if(cd===null) alert("⚠️ پرداخت حذف شد ولی تراکنش صندوق حذف نشد — آن را دستی از صندوق پاک کن.");
+  }
+  // ۴) ردیف‌های تکراریِ همان تراکنش صندوق (ثبت دوباره با دوبار کلیک) هم پاک می‌شوند
+  // فقط ردیف‌هایی که دقیقاً به همین تراکنش صندوق لینک‌اند — پرداخت‌های واقعی دیگر دست‌نخورده می‌مانند
+  let dup=0;
+  if(cashId!=null){
+    try{
+      let twins=(_empPaysAll||[]).filter(t=>String(t.id)!==id&&String(_empPayCashId(t)||"")===String(cashId));
+      if(!twins.length){
+        const r1=await sbGetQuiet("employee_payments",`?select=id,cash_tx_id,notes&cash_tx_id=eq.${encodeURIComponent(cashId)}`);
+        const r2=await sbGetQuiet("employee_payments",`?select=id,cash_tx_id,notes&notes=like.${encodeURIComponent("*[[CASH:"+cashId+"]]*")}`);
+        const seen=new Set();
+        twins=[...(Array.isArray(r1)?r1:[]),...(Array.isArray(r2)?r2:[])].filter(t=>{
+          const k=String(t.id);
+          if(k===id||seen.has(k)) return false;
+          seen.add(k);
+          return String(_empPayCashId(t)||"")===String(cashId);
+        });
+      }
+      for(const t of twins){
+        if((await sbDelete("employee_payments","?id=eq."+encodeURIComponent(t.id)))!==null) dup++;
+      }
+    }catch(e){ console.warn("deleteEmpPay duplicates:",e); }
+  }
+  _empPaysAll=[]; _empOrphanChecked=false;
+  showSaved();
+  if(typeof refreshAll==="function") await refreshAll("delete emp payment");
+  if(dup) alert(`پرداخت حذف شد. ${dup} ردیف تکراریِ همین تراکنش هم پاک شد.`);
+  await showEmpPays(pay?.employee_id??id,name);
+  await renderEmp();
 }
 
 // ── TAX ──
@@ -11333,7 +11684,16 @@ async function _planCascade(table,row){
   else if(table==="employee_payments"){
     const amt=+(row.amount_afn||0);
     if(amt>0&&row.type!=="deduction"){
-      let cands=await _cashRows(`?select=id,description&category=eq.out&type=eq.${encodeURIComponent("پرداخت معاش")}&amount_out=eq.${amt}&date=eq.${encodeURIComponent(row.date||"")}${CASH_AFN_Q}`);
+      const payLink=_empPayCashId(row);
+      let cands=[];
+      // ۱) لینک مستقیم تراکنش صندوق (cash_tx_id یا مارکر [[CASH:...]])
+      if(payLink!=null) cands=await _cashRows(`?select=id,description&id=eq.${encodeURIComponent(payLink)}`);
+      // ۲) اگر لینک مستقیم وجود ندارد: تاریخ + مبلغ + نوع معاش/پیش‌پرداخت
+      // (وقتی لینک هست ولی تراکنش پیدا نشد، هیچ fallback انجام نمی‌شود تا تراکنش دیگری پاک نشود)
+      if(!cands.length&&payLink==null){
+        cands=(await _cashRows(`?select=id,description,type&category=eq.out&amount_out=eq.${amt}&date=eq.${encodeURIComponent(row.date||row.payment_date||"")}${CASH_AFN_Q}`))
+          .filter(r=>_isCashEmpPayType(r.type));
+      }
       if(cands.length>1&&row.employee_name) cands=cands.filter(r=>String(r.description||"").includes(row.employee_name));
       if(cands.length===1) plan.push({kind:"cash",ids:[cands[0].id],label:`خروجی صندوق معاش (${afn(amt)}) هم پاک میشود`});
     }
@@ -11348,11 +11708,33 @@ async function _planCascade(table,row){
       if(cands.length>1) cands=cands.filter(r=>String(r.description_fa||"")===String(row.description||""));
       if(cands.length===1) plan.push({kind:"delexp",ids:[cands[0].id],label:`مصرف شرکت «${cands[0].description_fa}» (${afn(cands[0].amount)}) هم پاک میشود`});
     }
-    if(isAfn&&type==="پرداخت معاش"&&out>0){
+    if(isAfn&&_isCashEmpPayType(type)&&out>0){
       let cands=[];
-      try{ cands=(await sbGet("employee_payments",`?select=id,employee_name,amount_afn&amount_afn=eq.${out}&date=eq.${encodeURIComponent(row.date||"")}`))||[]; }catch(e){}
-      if(cands.length>1&&row.description) cands=cands.filter(r=>String(r.employee_name||"")===String(row.description||""));
+      const cid=String(row.id??"").trim();
+      // ۱) لینک مستقیم: ستون cash_tx_id یا مارکر [[CASH:id]] در notes
+      if(cid){
+        const byCol=await sbGetQuiet("employee_payments",`?cash_tx_id=eq.${encodeURIComponent(cid)}&select=id,employee_name,amount_afn`);
+        if(Array.isArray(byCol)&&byCol.length) cands=byCol;
+        if(!cands.length){
+          const mk=await sbGetQuiet("employee_payments",`?notes=like.${encodeURIComponent("*[[CASH:"+cid+"]]*")}&select=id,employee_name,amount_afn`);
+          if(Array.isArray(mk)&&mk.length) cands=mk;
+        }
+      }
+      // ۲) پرداخت‌های قدیمی که هیچ لینکی به صندوق ندارند — فقط اگر دقیقاً یکی باشد
+      if(!cands.length){
+        let legacy=[];
+        try{ legacy=(await sbGet("employee_payments",`?select=id,employee_name,amount_afn,cash_tx_id,notes&amount_afn=eq.${out}&date=eq.${encodeURIComponent(row.date||"")}`))||[]; }catch(e){}
+        legacy=legacy.filter(p=>_empPayCashId(p)==null);
+        const nmKey=normNameKey(row.description||"");
+        if(nmKey){
+          const byName=legacy.filter(p=>normNameKey(p.employee_name)===nmKey);
+          if(byName.length) legacy=byName;
+        }
+        if(legacy.length===1) cands=legacy;
+        else if(legacy.length>1) plan.push({kind:"note",label:`${legacy.length} پرداخت معاش بدون لینک با همین مبلغ/تاریخ هست — دستی بررسی کن`});
+      }
       if(cands.length===1) plan.push({kind:"delemp",ids:[cands[0].id],label:`پرداخت معاش «${cands[0].employee_name}» (${afn(cands[0].amount_afn)}) هم پاک میشود`});
+      else if(cands.length>1) plan.push({kind:"note",label:`${cands.length} پرداخت معاش با همین مبلغ/تاریخ پیدا شد — برای جلوگیری از حذف اشتباه، دستی بررسی کن`});
     }
   }
   else if(table==="tax_records"){
@@ -11451,6 +11833,8 @@ async function deleteRecord(table,id,refreshFn){
   if(res===null){ alert("خطا در حذف!\n"+sbErrorText()); return; }
   // ۴) اصلاح وابستگی‌ها
   await _applyCascade(plan);
+  // کش پرداخت‌های کارمندان خالی می‌شود تا هر دو طرف (صندوق ↔ معاش) دوباره خوانده شوند
+  if(table==="cash_ledger"||table==="employee_payments"){ _empPaysAll=[]; _empOrphanChecked=false; }
   showSaved();
   // ۵) بازخوانی همه KPIها — هیچ عدد قدیمی نمی‌ماند
   await refreshAll("delete "+table+" #"+id);
@@ -11474,10 +11858,12 @@ async function deleteEmployee(id,refreshFn){
   let cashIds=[];
   try{
     const orTerms=[`employee_id.eq.${encodeURIComponent(id)}`,...nameVals.map(n=>`employee_name.eq.${encodeURIComponent(n)}`)].join(",");
-    const pays=await sbGet("employee_payments",`?select=id,amount_afn,date,type,employee_name&or=(${orTerms})`)||[];
+    const pays=await sbGet("employee_payments",`?or=(${orTerms})&order=id.desc`)||[];
     for(const p of pays){
       if(p.type==="deduction"||!(+p.amount_afn||0)) continue;
-      const cands=await _cashRows(`?select=id&category=eq.out&type=eq.${encodeURIComponent("پرداخت معاش")}&amount_out=eq.${+p.amount_afn}&date=eq.${encodeURIComponent(p.date||"")}${CASH_AFN_Q}`);
+      const linked=_empPayCashId(p);
+      if(linked!=null){ cashIds.push(linked); continue; }
+      const cands=(await _cashRows(`?select=id,description,type&category=eq.out&amount_out=eq.${+p.amount_afn}&date=eq.${encodeURIComponent(p.date||"")}${CASH_AFN_Q}`)).filter(r=>_isCashEmpPayType(r.type));
       const one=cands.filter(r=>nameVals.some(n=>String(r.description||"").includes(n))||String(r.description||"")===String(p.employee_name||""));
       if(one.length===1) cashIds.push(one[0].id);
       else if(cands.length===1) cashIds.push(cands[0].id);
@@ -11498,6 +11884,7 @@ async function deleteEmployee(id,refreshFn){
     if(payNameRes===null && !payErr) payErr=sbErrorText();
   }
   if(payErr){ alert("خطا در حذف پرداخت‌های معاش:\n"+payErr); return; }
+  _empPaysAll=[]; _empOrphanChecked=false; _empWageRowsAll=[];
   // ۳) رکوردهای تولید — فقط ارجاع کارمند خالی می‌شود تا تاریخچه تولید حفظ بماند
   const prodRes=await sbPatch("production",{employee_id:null},"?employee_id=eq."+encodeURIComponent(id));
   if(prodRes===null){ alert("خطا در جدا کردن رکوردهای تولید:\n"+sbErrorText()); return; }
