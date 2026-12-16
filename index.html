@@ -1921,7 +1921,7 @@ notify pgrst, 'reload schema';</pre>
     <div class="modal-body">
       <div id="cash-msg"></div>
       <div class="fg"><label>ارز عملیات</label>
-        <select id="c-currency" onchange="updateCashCurrencyHint()">
+        <select id="c-currency" onchange="updateCashCurrencyHint();updateSupplierFxFields()">
           <option value="AFN">افغانی — AFN (؋)</option>
           <option value="USD">دالر — USD ($)</option>
           <option value="PKR">کلدار — PKR (Rs)</option>
@@ -1985,31 +1985,8 @@ notify pgrst, 'reload schema';</pre>
       <div id="c-supp-wrap" style="display:none; margin-bottom:10px;">
         <label class="lbl" id="c-supp-lbl">انتخاب تامین‌کننده (بدهی زنده)</label>
         <input id="c-supp-srch" class="inp" placeholder="جستجوی نام تامین‌کننده..." oninput="filterCashSupplierOptions(this.value)" autocomplete="off" style="margin-bottom:6px"/>
-        <select id="c-supp-sel" class="inp" onchange="showCashSupplierDebt();calcSupplierFx()"></select>
+        <select id="c-supp-sel" class="inp" onchange="onCashSupplierChanged()"></select>
         <div id="c-supp-info" class="ib info" style="display:none;margin-top:6px;font-size:10.5px"></div>
-      </div>
-      <!-- پرداخت افغانی بابت بدهی دالری (نرخ لحظه‌ای روزانه) — نرخ سراسری نوار بالا تغییر نمی‌کند -->
-      <div id="c-suppfx-wrap" style="display:none; margin-bottom:10px;">
-        <label class="lbl" style="display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:700">
-          <input type="checkbox" id="c-suppfx-on" onchange="onSupplierFxToggle()" style="width:16px;height:16px;cursor:pointer"/>
-          <span>پرداخت افغانی بابت بدهی دالری (با نرخ لحظه‌ای روزانه)</span>
-        </label>
-        <div id="c-suppfx-fields" style="display:none;margin-top:8px">
-          <div class="row2">
-            <div class="fg"><label>مبلغ دالر ($)</label>
-              <input type="number" inputmode="decimal" id="c-suppfx-usd" min="0" step="0.01" placeholder="مثلاً 300" oninput="calcSupplierFx()"/>
-            </div>
-            <div class="fg"><label>نرخ لحظه‌ای روزانه (AFN)</label>
-              <input type="number" inputmode="decimal" id="c-suppfx-rate" min="0" step="0.01" placeholder="مثلاً 70.5" oninput="calcSupplierFx()"/>
-            </div>
-          </div>
-          <div class="fg"><label>مبلغ افغانی کسر شده از صندوق (؋)</label>
-            <input type="text" id="c-suppfx-afn" readonly placeholder="۰" style="font-weight:800;background:var(--b3)"/>
-          </div>
-          <div id="c-suppfx-info" class="ib info" style="font-size:10.5px;line-height:1.7">
-            مبلغ دالر و نرخ لحظه‌ای روزانه را بنویس — مبلغ افغانی اتومات حساب می‌شود.
-          </div>
-        </div>
       </div>
       <!-- خرید نقدی مواد خام: نام ماده تایپ می‌شود (لیست پیشنهادی) + واحد + مقدار + بهای واحد -->
       <div id="c-raw-wrap" style="display:none; margin-bottom:10px;">
@@ -2046,6 +2023,30 @@ notify pgrst, 'reload schema';</pre>
       </div>
       <div id="c-currency-hint" class="ib info" style="font-size:10.5px;margin-top:0"></div>
       <div id="c-out-hint" class="ib info" style="display:none;font-size:10.5px;margin-top:4px"></div>
+      <!-- 💱 پرداخت افغانی بابت بدهی دالری تامین‌کننده — نرخ لحظه‌ای روزانه (جدا از نرخ سراسری نوار بالا) -->
+      <!-- وقتی «نوع پرداخت = پرداخت به تامین‌کننده»، ارز = افغانی و تامین‌کننده بدهی دالری دارد، خودکار نمایش/فعال می‌شود -->
+      <div id="c-suppfx-wrap" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--brd,#2a3550);border-radius:12px;background:var(--b2,#141b2d)">
+        <label class="lbl" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:800;margin:0">
+          <input type="checkbox" id="c-suppfx-on" onchange="onSupplierFxToggle()" style="width:18px;height:18px;cursor:pointer"/>
+          <span>💱 پرداخت افغانی بابت بدهی دالری — با نرخ لحظه‌ای روزانه</span>
+        </label>
+        <div id="c-suppfx-fields" style="display:none;margin-top:10px">
+          <div class="row2">
+            <div class="fg"><label>مبلغ دالر پرداختی ($)</label>
+              <input type="number" inputmode="decimal" id="c-suppfx-usd" min="0" step="0.01" placeholder="مثلاً 300" oninput="calcSupplierFx()"/>
+            </div>
+            <div class="fg"><label>نرخ لحظه‌ای روزانه (AFN)</label>
+              <input type="number" inputmode="decimal" id="c-suppfx-rate" min="0" step="0.01" placeholder="مثلاً 67.7" oninput="calcSupplierFx()"/>
+            </div>
+          </div>
+          <div class="fg"><label>معادل افغانی کسر شده از صندوق (؋)</label>
+            <input type="text" id="c-suppfx-afn" readonly placeholder="300 × 67.7 = 20,310 ؋" style="font-weight:800;background:var(--b3)"/>
+          </div>
+          <div id="c-suppfx-info" class="ib info" style="font-size:10.5px;line-height:1.7">
+            مبلغ دالر پرداختی و نرخ لحظه‌ای روزانه را بنویس — معادل افغانی اتومات حساب می‌شود.
+          </div>
+        </div>
+      </div>
     </div>
     <div class="modal-foot">
       <button class="btn bsec" onclick="closeModal('modalCash')">انصراف</button>
@@ -8170,6 +8171,7 @@ function initCashModal(){
   const fxFieldsEl=document.getElementById("c-suppfx-fields"); if(fxFieldsEl) fxFieldsEl.style.display="none";
   const fxCurEl=document.getElementById("c-currency"); if(fxCurEl) fxCurEl.disabled=false;
   _suppFxLastActive=false;
+  _suppFxSig=""; _suppFxManual=null; // حالت خودکار جعبه «نرخ لحظه‌ای روزانه» از نو
   set("c-amt","");
   set("c-currency","AFN");
   updateCashCurrencyHint();
@@ -8443,12 +8445,14 @@ async function fillCashSupplierSelect(force){
   if(!list.length){
     sel.innerHTML='<option value="">— هیچ تامین‌کننده‌ای ثبت نشده —</option>';
     showCashSupplierDebt();
+    updateSupplierFxFields();
     return;
   }
   sel.innerHTML=list.map(s=>`<option value="${escHTML(String(s.id))}">${escHTML(_cashSuppLabel(s))}</option>`).join("");
   if(cur&&list.some(s=>String(s.id)===String(cur))) sel.value=cur;
   filterCashSupplierOptions(document.getElementById("c-supp-srch")?.value||"");
   showCashSupplierDebt();
+  updateSupplierFxFields();
 }
 // جستجوی تایپی تامین‌کننده — لیست select بر اساس نام فیلتر می‌شود
 function filterCashSupplierOptions(q){
@@ -8467,6 +8471,7 @@ function filterCashSupplierOptions(q){
     if(cur&&show.some(s=>String(s.id)===String(cur))) sel.value=cur;
   }
   showCashSupplierDebt();
+  updateSupplierFxFields();
 }
 // نمایش بدهی زنده تامین‌کننده انتخاب‌شده (دالری + افغانی + معادل افغانی)
 function showCashSupplierDebt(){
@@ -8484,8 +8489,10 @@ function showCashSupplierDebt(){
   info.style.display="block";
   info.className="ib "+(totAfn>1?"warn":(totAfn<-1?"ok":"info"));
   const fxTip=_suppFxActive()
-    ?"✅ حالت «نرخ لحظه‌ای روزانه» فعال است: مبلغ دالری با نرخ روزانه خودت از بدهی دالری کم و معادل افغانی آن از صندوق افغانی کسر می‌شود (نرخ سراسری نوار بالا تغییر نمی‌کند)."
-    :`پرداخت از صندوق، همین بدهی را کم می‌کند (نرخ دالر: ${afn(rate)})`;
+    ?"✅ حالت «نرخ لحظه‌ای روزانه» خودکار فعال شد: مبلغ دالری با نرخ روزانه خودت از بدهی دالری کم و معادل افغانی آن از صندوق افغانی کسر می‌شود (نرخ سراسری نوار بالا تغییر نمی‌کند)."
+    :(usdBal>0
+      ?`این تامین‌کننده بدهی دالری دارد — با ارز «افغانی AFN» جعبه «نرخ لحظه‌ای روزانه» پایین فرم خودکار باز می‌شود. (نرخ دالر: ${afn(rate)})`
+      :`پرداخت از صندوق، همین بدهی را کم می‌کند (نرخ دالر: ${afn(rate)})`);
   info.innerHTML=`🏭 <b>${escHTML(s.n||"")}</b> — ${txt}: <b>${usd(usdBal)}</b> + <b>${afn(afnBal)}</b> = <b>${afn(totAfn)}</b>
     <div style="font-size:10px;color:var(--t2);margin-top:2px">${fxTip}</div>`;
 }
@@ -8494,14 +8501,29 @@ function showCashSupplierDebt(){
 // این حالت نرخ سراسری (نوار بالا) را تغییر نمی‌دهد؛ فقط همین یک تراکنش با نرخ روزانه خودش حساب می‌شود.
 // صندوق: فقط خروجی افغانی (؋) | بدهی تامین‌کننده: کسر دقیق مبلغ دالری ($)
 let _suppFxLastActive=false;
-function _suppFxActive(){
+let _suppFxSig="";      // امضای زمینه (نوع/ارز/تامین‌کننده) — با هر تغییر، حالت دستی ریست می‌شود
+let _suppFxManual=null; // null=خودکار | true=کاربر روشن کرد | false=کاربر خاموش کرد
+// زمینه فعلی: دسته، نوع پرداخت، ارز و تامین‌کننده انتخاب‌شده
+function _suppFxCtx(){
   const cat=document.getElementById("c-cat")?.value||"in";
   const kind=document.getElementById("c-paykind")?.value||"";
+  const cur=document.getElementById("c-currency")?.value||"AFN";
+  const sel=document.getElementById("c-supp-sel");
+  const supp=(_cashSuppList||[]).find(x=>String(x.id)===String(sel?.value||""))||null;
+  return {cat,kind,cur,supp,suppId:String(sel?.value||"")};
+}
+// شرط خودکار: خروجی + پرداخت به تامین‌کننده + ارز افغانی + تامین‌کننده بدهی دالری دارد
+function _suppFxEligible(){
+  const c=_suppFxCtx();
+  return c.cat==="out"&&c.kind==="supplier_prepay"&&c.cur==="AFN"&&!!c.supp&&(+c.supp.bal>0);
+}
+function _suppFxActive(){
+  const c=_suppFxCtx();
   const wrap=document.getElementById("c-suppfx-wrap");
   const chk=document.getElementById("c-suppfx-on");
-  return cat==="out"&&kind==="supplier_prepay"&&!!wrap&&wrap.style.display!=="none"&&!!chk&&chk.checked;
+  return c.cat==="out"&&c.kind==="supplier_prepay"&&c.cur==="AFN"&&!!wrap&&wrap.style.display!=="none"&&!!chk&&chk.checked;
 }
-// شرح استاندارد تراکنش: پرداخت به [نام تامین‌کننده] ($300 × نرخ 70 = 21,000 ؋)
+// شرح استاندارد تراکنش: پرداخت به [نام تامین‌کننده] ($300 × 67.7 = 20,310 ؋)
 function _suppFxDesc(name,usdAmt,rate,afnAmt){
   const u=+(usdAmt||0),r=+(rate||0),a=+(afnAmt||0);
   const uTxt=(Math.abs(u-Math.round(u))<1e-9)?String(Math.round(u)):u.toFixed(2);
@@ -8509,12 +8531,13 @@ function _suppFxDesc(name,usdAmt,rate,afnAmt){
     ?Math.round(a).toLocaleString("en-US")
     :a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
   const rTxt=(Math.abs(r-Math.round(r))<1e-9)?String(Math.round(r)):String(+r.toFixed(4));
-  return `پرداخت به ${name} ($${uTxt} × نرخ ${rTxt} = ${aTxt} ؋)`;
+  return `پرداخت به ${name} ($${uTxt} × ${rTxt} = ${aTxt} ؋)`;
 }
 // خواندن مبلغ دالری / نرخ لحظه‌ای / جمع افغانی از شرح (برای ویرایش و حذف)
+// هم فرمت جدید «$300 × 67.7 = 20,310 ؋» و هم فرمت قدیمی «$300 × نرخ 70 = 21,000 ؋» خوانده می‌شود
 function _parseSuppFx(desc){
   const txt=toEn(String(desc||""));
-  const m=txt.match(/\$([0-9][0-9,]*(?:\.[0-9]+)?)\s*×\s*نرخ\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*=\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
+  const m=txt.match(/\$([0-9][0-9,]*(?:\.[0-9]+)?)\s*×\s*(?:نرخ\s*)?([0-9][0-9,]*(?:\.[0-9]+)?)\s*=\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
   if(!m) return null;
   const num=s=>+(String(s).replace(/,/g,""))||0;
   const usdAmt=num(m[1]), rate=num(m[2]), afnAmt=num(m[3]);
@@ -8529,24 +8552,52 @@ function _suppFxName(desc){
   const i=s.indexOf(" ($");
   return i>0?s.slice(0,i).trim():"";
 }
-// نمایش/پنهان کردن فیلدهای نرخ لحظه‌ای روزانه + قفل کردن ارز روی افغانی
+// اطلاعات نرخ لحظه‌ای یک ردیف دفتر صندوق: اول ستون‌های usd_amount/usd_rate، بعد شرح
+function _suppFxOfRow(row){
+  if(!row) return null;
+  const p=_parseSuppFx(row.description);
+  const u=+(row.usd_amount||0), r=+(row.usd_rate||0);
+  if(p) return {usd:(u>0?u:p.usd),rate:(r>0?r:p.rate),afn:p.afn};
+  if(u>0&&r>0){
+    const out=+(row.amount_out||0);
+    return {usd:u,rate:r,afn:out>0?out:+((u*r).toFixed(2))};
+  }
+  return null;
+}
+// نام تامین‌کننده یک ردیف: از شرح، وگرنه از «موضوع» بعد از خط تیره
+function _suppFxRowName(row){
+  if(!row) return "";
+  const n=_suppFxName(row.description);
+  if(n) return n;
+  const t=String(row.type||"");
+  const i=t.indexOf("—");
+  return i>=0?t.slice(i+1).trim():"";
+}
+// نمایش/پنهان کردن جعبه «نرخ لحظه‌ای روزانه» — خودکار و بدون نیاز به گشتن دنبال چک‌باکس
+// شرط نمایش: خروجی + پرداخت به تامین‌کننده + ارز افغانی + تامین‌کننده انتخاب‌شده
+// شرط فعال‌سازی خودکار: بدهی دالری تامین‌کننده بیشتر از صفر باشد
 function updateSupplierFxFields(){
-  const cat=document.getElementById("c-cat")?.value||"in";
-  const kind=document.getElementById("c-paykind")?.value||"";
+  const ctx=_suppFxCtx();
   const wrap=document.getElementById("c-suppfx-wrap");
   const chk=document.getElementById("c-suppfx-on");
   const fields=document.getElementById("c-suppfx-fields");
   const curSel=document.getElementById("c-currency");
-  const on=cat==="out"&&kind==="supplier_prepay";
-  if(wrap) wrap.style.display=on?"block":"none";
-  if(!on&&chk) chk.checked=false;
-  const active=on&&!!chk&&chk.checked;
-  if(fields) fields.style.display=active?"block":"none";
-  // در این حالت ارز عملیات روی افغانی قفل است تا صندوق دالر دست‌نخورده بماند
-  if(curSel){
-    curSel.disabled=active;
-    if(active) curSel.value="AFN";
+  const isSupp=ctx.cat==="out"&&ctx.kind==="supplier_prepay";
+  const wrapOn=isSupp&&ctx.cur==="AFN"&&!!ctx.supp;
+  const eligible=wrapOn&&(+ctx.supp.bal>0);
+  // با تغییر نوع پرداخت / ارز / تامین‌کننده، انتخاب دستی کاربر ریست می‌شود تا حالت خودکار برگردد
+  const sig=[ctx.cat,ctx.kind,ctx.cur,ctx.suppId].join("|");
+  if(sig!==_suppFxSig){ _suppFxSig=sig; _suppFxManual=null; }
+  if(!wrapOn) _suppFxManual=null;
+  if(curSel) curSel.disabled=false; // ارز قفل نمی‌شود؛ کاربر می‌تواند افغانی/دالر را خودش انتخاب کند
+  if(wrap) wrap.style.display=wrapOn?"block":"none";
+  if(chk){
+    if(!wrapOn) chk.checked=false;
+    else if(_suppFxManual===null) chk.checked=eligible;
+    else chk.checked=_suppFxManual;
   }
+  const active=wrapOn&&!!chk&&chk.checked;
+  if(fields) fields.style.display=active?"block":"none";
   // اگر حالت تازه خاموش شد، مبلغ صندوق پاک می‌شود تا مبلغ افغانی/دالری قاطی نشود
   if(_suppFxLastActive&&!active){ const a=document.getElementById("c-amt"); if(a) a.value=""; }
   // در حالت فعال، مبلغ صندوق فقط از «مبلغ دالر × نرخ روزانه» پر می‌شود (دستی قابل تغییر نیست)
@@ -8554,15 +8605,24 @@ function updateSupplierFxFields(){
   if(amtInp) amtInp.readOnly=active;
   _suppFxLastActive=active;
   updateCashCurrencyHint();
-  if(on) showCashSupplierDebt();
+  if(isSupp) showCashSupplierDebt();
   calcSupplierFx();
 }
-// روشن/خاموش کردن گزینه — مبلغ صندوق پاک می‌شود تا از نو حساب شود
+// روشن/خاموش کردن دستی گزینه — مبلغ صندوق پاک می‌شود تا از نو حساب شود
 function onSupplierFxToggle(){
+  const chk=document.getElementById("c-suppfx-on");
+  _suppFxManual=!!(chk&&chk.checked);
   const a=document.getElementById("c-amt"); if(a) a.value="";
   updateSupplierFxFields();
 }
-// محاسبه زنده: مبلغ افغانی = مبلغ دالر × نرخ لحظه‌ای روزانه
+// با تغییر تامین‌کننده انتخاب‌شده (از لیست یا جستجو) — بدهی + جعبه نرخ لحظه‌ای تازه می‌شود
+function onCashSupplierChanged(){
+  showCashSupplierDebt();
+  updateSupplierFxFields();
+}
+// متن کوتاه عدد (۳۰۰ / 67.7 / 67.3333)
+function _fxNumTxt(v,d){ const n=+(v||0); return (Math.abs(n-Math.round(n))<1e-9)?String(Math.round(n)):String(+n.toFixed(d||4)); }
+// محاسبه زنده: معادل افغانی = مبلغ دالر × نرخ لحظه‌ای روزانه (نرخ سراسری نوار بالا اصلاً دست نمی‌خورد)
 function calcSupplierFx(){
   const usdEl=document.getElementById("c-suppfx-usd");
   const rateEl=document.getElementById("c-suppfx-rate");
@@ -8574,26 +8634,49 @@ function calcSupplierFx(){
   const active=_suppFxActive();
   if(afnEl){
     afnEl.value=(active&&afnAmt>0)
-      ?afnAmt.toLocaleString("en-US",{minimumFractionDigits:(Math.abs(afnAmt-Math.round(afnAmt))<1e-9?0:2),maximumFractionDigits:2})+" ؋"
+      ?`${_fxNumTxt(usdAmt,2)} × ${_fxNumTxt(rate,4)} = ${afnAmt.toLocaleString("en-US",{maximumFractionDigits:2})} ؋`
       :"";
   }
-  // مبلغ اصلی صندوق همان مبلغ افغانی محاسبه‌شده است
+  // مبلغ اصلی صندوق همان معادل افغانی محاسبه‌شده است (فقط از صندوق افغانی کسر می‌شود)
   const amtEl=document.getElementById("c-amt");
   if(active&&amtEl) amtEl.value=afnAmt>0?afnAmt:"";
   if(!info) return;
   if(!active||!(usdAmt>0)||!(rate>0)){
     info.className="ib info";
-    info.innerHTML="مبلغ دالر و نرخ لحظه‌ای روزانه را بنویس — مبلغ افغانی اتومات حساب می‌شود.";
+    info.innerHTML="مبلغ دالر پرداختی و نرخ لحظه‌ای روزانه را بنویس — معادل افغانی اتومات حساب می‌شود.";
     return;
   }
   const sel=document.getElementById("c-supp-sel");
   const s=(_cashSuppList||[]).find(x=>String(x.id)===String(sel?.value||""))||null;
-  const remUsd=+(((+s?.bal||0)-usdAmt).toFixed(2));
-  info.className="ib ok";
-  info.innerHTML=`🧮 <b>${usd(usdAmt)}</b> × نرخ <b>${rate}</b> = <b>${afn(afnAmt)}</b> از صندوق افغانی کسر می‌شود`+
-    `<div style="font-size:10px;color:var(--t2);margin-top:2px">صندوق دالر ($) دست‌نخورده می‌ماند`+
-    (s?` | بدهی دالری بعد از پرداخت: <b>${usd(remUsd)}</b>`:"")+
-    ` | نرخ سراسری نوار بالا تغییر نمی‌کند</div>`;
+  const debtUsd=+(s?.bal||0);
+  const remUsd=+(debtUsd-usdAmt).toFixed(2);
+  const over=debtUsd>0&&usdAmt>debtUsd+0.009;
+  info.className=over?"ib warn":"ib ok";
+  info.innerHTML=`🧮 <b>${usd(usdAmt)}</b> × نرخ <b>${_fxNumTxt(rate,4)}</b> = <b>${afn(afnAmt)}</b> از <b>صندوق افغانی (؋)</b> کسر می‌شود`+
+    `<div style="font-size:10px;color:var(--t2);margin-top:2px">بدهی دالری تامین‌کننده <b>${usd(debtUsd)}</b> → <b>${usd(remUsd)}</b> کم می‌شود`+
+    (over?` (بیشتر از بدهی — مازاد به عنوان اعتبار ما نزد تامین‌کننده ثبت می‌شود)`:"")+
+    ` | صندوق دالر ($) دست‌نخورده می‌ماند | نرخ سراسری نوار بالا تغییر نمی‌کند</div>`;
+}
+// ویرایش تراکنش «نرخ لحظه‌ای روزانه»: با تغییر مبلغ دالر یا نرخ، مبلغ افغانی + شرح + محاسبه تازه می‌شود
+function calcEditSuppFx(){
+  const usdEl=document.getElementById("ef-usd_amount");
+  const rateEl=document.getElementById("ef-usd_rate");
+  if(!usdEl||!rateEl) return;
+  const calcEl=document.getElementById("ef-suppfx-calc");
+  const outEl=document.getElementById("ef-amount_out");
+  const descEl=document.getElementById("ef-description");
+  const usdAmt=+(usdEl.value)||0, rate=+(rateEl.value)||0;
+  const afnAmt=+((usdAmt>0&&rate>0)?(usdAmt*rate):0).toFixed(2);
+  if(calcEl) calcEl.value=afnAmt>0?`${_fxNumTxt(usdAmt,2)} × ${_fxNumTxt(rate,4)} = ${afnAmt.toLocaleString("en-US",{maximumFractionDigits:2})} ؋`:"";
+  if(outEl&&afnAmt>0) outEl.value=afnAmt;
+  if(descEl){
+    const cur=String(descEl.value||"");
+    const p=_parseSuppFx(cur);
+    if(p||!cur.trim()){
+      const nm=_suppFxName(cur)||_suppFxName(_editRow?.description||"")||_suppFxRowName(_editRow||{});
+      if(nm&&afnAmt>0) descEl.value=_suppFxDesc(nm,usdAmt,rate,afnAmt);
+    }
+  }
 }
 
 // ── خرید نقدی مواد خام در صندوق ──
@@ -9027,12 +9110,16 @@ async function submitCashOutflow(date,amt,desc,setMsg,supp,emp,currency="AFN",ra
   }
 
   // ۱) همیشه از صندوق کسر می‌شود
+  // در حالت «نرخ لحظه‌ای روزانه»: مبلغ دالر و نرخ روزانه هم در خود رکورد ذخیره می‌شوند (اگر ستون‌ها موجود باشند)
+  const cashBody={date,category:"out",type:cashType,description:desc,amount_in:0,amount_out:amt,currency};
+  if(suppFx&&+suppFx.usd>0&&+suppFx.rate>0){
+    try{
+      if(await tableHasColumn("cash_ledger","usd_amount")) cashBody.usd_amount=+suppFx.usd;
+      if(await tableHasColumn("cash_ledger","usd_rate")) cashBody.usd_rate=+suppFx.rate;
+    }catch(e){}
+  }
   window._lastSBError=null;
-  const cashRes=await sbPost("cash_ledger",{
-    date,category:"out",type:cashType,
-    description:desc,
-    amount_in:0,amount_out:amt,currency
-  });
+  const cashRes=await sbPost("cash_ledger",cashBody);
   if(!cashRes){setMsg(sbErrorHTML("خطا در ثبت خروجی صندوق"));return;}
   const cashId=cashRes[0]?.id;
   await mirrorCashTransaction({cat:"out",amt,desc,type:cashType,currency});
@@ -12631,9 +12718,9 @@ async function _planCascade(table,row){
     }
     // پرداخت افغانی بابت بدهی دالری تامین‌کننده (نرخ لحظه‌ای روزانه):
     // با حذف این تراکنش، خروجی افغانی صندوق پاک و مبلغ دالری به بدهی تامین‌کننده برگردانده می‌شود
-    const fxInfo=_parseSuppFx(row.description);
+    const fxInfo=_suppFxOfRow(row);
     if(fxInfo){
-      const fxNm=_suppFxName(row.description);
+      const fxNm=_suppFxRowName(row);
       if(fxNm) plan.push({kind:"suppusd",name:fxNm,delta:(+fxInfo.usd||0),
         label:`بدهی دالری تامین‌کننده «${fxNm}» به اندازه ${usd(fxInfo.usd)} هم برمی‌گردد`});
     }
@@ -12844,7 +12931,19 @@ async function openEditRecord(table,id){
   _editRow=r;
   let fields="";
   if(table==="sales"){fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>مشتری</label><input id="ef-cust_name" value="${r.cust_name||""}"/></div></div><div class="row2"><div class="fg"><label>درجن</label><input type="number" inputmode="decimal" id="ef-dozen" value="${r.dozen||0}" inputmode="decimal"/></div><div class="fg"><label>قیمت فی درجن</label><input type="number" inputmode="decimal" id="ef-price_per_doz" value="${r.price_per_doz||0}" inputmode="decimal"/></div></div><div class="fg"><label>وصول (؋)</label><input type="number" inputmode="decimal" id="ef-paid" value="${r.paid||0}" inputmode="decimal"/></div>`;}
-  else if(table==="cash_ledger"){fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>نوع</label><select id="ef-category"><option value="in" ${r.category==="in"?"selected":""}>ورودی</option><option value="out" ${r.category==="out"?"selected":""}>خروجی</option></select></div></div><div class="fg"><label>موضوع</label><input id="ef-type" value="${r.type||""}"/></div><div class="fg"><label>شرح</label><input id="ef-description" value="${r.description||""}"/></div><div class="row2"><div class="fg"><label>مبلغ ورودی</label><input type="number" inputmode="decimal" id="ef-amount_in" value="${r.amount_in||0}" inputmode="decimal"/></div><div class="fg"><label>مبلغ خروجی</label><input type="number" inputmode="decimal" id="ef-amount_out" value="${r.amount_out||0}" inputmode="decimal"/></div></div><div class="fg"><label>ارز</label><select id="ef-currency"><option value="AFN" ${_cashCurrencyOf(r)==="AFN"?"selected":""}>افغانی AFN</option><option value="USD" ${_cashCurrencyOf(r)==="USD"?"selected":""}>دالر USD</option><option value="PKR" ${_cashCurrencyOf(r)==="PKR"?"selected":""}>کلدار PKR</option><option value="IRT" ${_cashCurrencyOf(r)==="IRT"?"selected":""}>تومان IRT</option></select></div>`;}
+  else if(table==="cash_ledger"){
+    // تراکنش «پرداخت افغانی بابت بدهی دالری — نرخ لحظه‌ای روزانه»: مبلغ دالر و نرخ روزانه پیش‌پر می‌شوند
+    const fx=_suppFxOfRow(r);
+    const fxTag=fx
+      ?`<div class="ib ok" style="font-size:10.5px;line-height:1.7">💱 تراکنش «نرخ لحظه‌ای روزانه»: مبلغ دالر یا نرخ روزانه را اصلاح کن — معادل افغانی صندوق و شرح اتومات حساب می‌شوند (بدهی دالری تامین‌کننده دقیقاً به اندازه مبلغ دالر کم می‌شود و نرخ سراسری نوار بالا تغییر نمی‌کند).</div>
+      <div class="row2">
+        <div class="fg"><label>مبلغ دالر پرداختی ($)</label><input type="number" inputmode="decimal" min="0" step="0.01" id="ef-usd_amount" value="${fx.usd}" oninput="calcEditSuppFx()"/></div>
+        <div class="fg"><label>نرخ لحظه‌ای روزانه (AFN)</label><input type="number" inputmode="decimal" min="0" step="0.01" id="ef-usd_rate" value="${fx.rate}" oninput="calcEditSuppFx()"/></div>
+      </div>
+      <div class="fg"><label>معادل افغانی کسر از صندوق (؋)</label><input id="ef-suppfx-calc" readonly style="font-weight:800;background:var(--b3)"/></div>`:"";
+    fields=`<div class="row2"><div class="fg"><label>تاریخ</label><input id="ef-date" value="${r.date||""}"/></div><div class="fg"><label>نوع</label><select id="ef-category"><option value="in" ${r.category==="in"?"selected":""}>ورودی</option><option value="out" ${r.category==="out"?"selected":""}>خروجی</option></select></div></div><div class="fg"><label>موضوع</label><input id="ef-type" value="${escHTML(r.type||"")}"/></div><div class="fg"><label>شرح</label><input id="ef-description" value="${escHTML(r.description||"")}"/></div><div class="row2"><div class="fg"><label>مبلغ ورودی</label><input type="number" inputmode="decimal" id="ef-amount_in" value="${r.amount_in||0}" inputmode="decimal"/></div><div class="fg"><label>مبلغ خروجی (؋)</label><input type="number" inputmode="decimal" id="ef-amount_out" value="${r.amount_out||0}" inputmode="decimal" ${fx?'readonly style="font-weight:800;background:var(--b3)"':""}/></div></div><div class="fg"><label>ارز</label><select id="ef-currency"><option value="AFN" ${_cashCurrencyOf(r)==="AFN"?"selected":""}>افغانی AFN</option><option value="USD" ${_cashCurrencyOf(r)==="USD"?"selected":""}>دالر USD</option><option value="PKR" ${_cashCurrencyOf(r)==="PKR"?"selected":""}>کلدار PKR</option><option value="IRT" ${_cashCurrencyOf(r)==="IRT"?"selected":""}>تومان IRT</option></select></div>${fxTag}`;
+    if(fx) setTimeout(()=>calcEditSuppFx(),0);
+  }
   else if(table==="purchases"){
     // ارز خرید حفظ می‌شود: خرید افغانی مبلغ خودش را به افغانی نگه می‌دارد (تبدیل اجباری دالر نیست)
     const afnBuy=isAfnPurchase(r);
@@ -12948,10 +13047,41 @@ async function saveEditRecord(){
     }
     body.cost_per_kg=body.kg?+(body.amount_afn/body.kg).toFixed(2):0;
   }
+  // صندوق: تراکنش «پرداخت افغانی بابت بدهی دالری — نرخ لحظه‌ای روزانه»
+  // با تغییر مبلغ دالر یا نرخ روزانه، معادل افغانی صندوق و شرح دوباره حساب می‌شوند
+  let _cashFxOld=null, _cashFxOldName="", _cashFxNew=null, _cashFxNewName="";
+  if(_editTable==="cash_ledger"&&_editRow){
+    _cashFxOld=_suppFxOfRow(_editRow);
+    _cashFxOldName=_suppFxRowName(_editRow);
+    const fxUsdEl=document.getElementById("ef-usd_amount");
+    const fxRateEl=document.getElementById("ef-usd_rate");
+    if(fxUsdEl&&fxRateEl){
+      const fxUsd=+(fxUsdEl.value)||0, fxRate=+(fxRateEl.value)||0;
+      if(fxUsd>0&&fxRate>0){
+        const fxAfn=+(fxUsd*fxRate).toFixed(2);
+        const nm=_suppFxName(body.description)||_cashFxOldName;
+        _cashFxNew={usd:fxUsd,rate:fxRate,afn:fxAfn};
+        _cashFxNewName=nm;
+        body.currency="AFN"; // فقط صندوق افغانی — صندوق دالر دست نمی‌خورد
+        body.amount_out=fxAfn;
+        body.description=_suppFxDesc(nm,fxUsd,fxRate,fxAfn);
+        body.usd_amount=fxUsd;
+        body.usd_rate=fxRate;
+      }
+    }else{
+      // ردیف بدون فیلد نرخ (سازگاری قدیمی): اگر شرح فرمت «$300 × 67.7 = 20,310 ؋» دارد
+      const p=_parseSuppFx(body.description);
+      if(p){
+        _cashFxNew=p;
+        _cashFxNewName=_suppFxName(body.description);
+        body.amount_out=p.afn;
+      }
+    }
+  }
   // نسخه فشرده‌ی بدنه خرید قبل از حذف ستون‌های ناموجود — برای همگام‌سازی انبار/بدهی بعد از ذخیره
   const _purchaseEditSnapshot=_editTable==="purchases"?{...body}:null;
   // ستون‌های جدید ممکن است در دیتابیس نباشند → ارسال نمی‌شوند تا ویرایش خراب نشود
-  for(const [tbl,cols] of [["production",["voucher_no","scrap_dozen"]],["purchases",["voucher_no","currency","total_afn","remaining_afn"]]]){
+  for(const [tbl,cols] of [["production",["voucher_no","scrap_dozen"]],["purchases",["voucher_no","currency","total_afn","remaining_afn"]],["cash_ledger",["usd_amount","usd_rate"]]]){
     if(_editTable!==tbl) continue;
     for(const col of cols){
       if(col in body && !(await tableHasColumn(tbl,col))) delete body[col];
@@ -12979,20 +13109,12 @@ async function saveEditRecord(){
           await sbPost("cash_ledger",{date:body.date,category:"out",type:"پرداخت معاش",description:_editRow?.employee_name||"",amount_in:0,amount_out:+(body.amount_afn||0)});
         }
       }
-      // صندوق: ویرایش تراکنش «پرداخت افغانی بابت بدهی دالری» — خروجی افغانی و بدهی دالری تامین‌کننده هم‌زمان اصلاح می‌شوند
+      // صندوق: ویرایش تراکنش «پرداخت افغانی بابت بدهی دالری — نرخ لحظه‌ای روزانه»
+      // مبلغ افغانی صندوق، مبلغ دالر، نرخ روزانه و شرح قبلاً در خود رکورد ذخیره شد؛ اینجا فقط بدهی دالری تامین‌کننده همگام می‌شود
       if(_editTable==="cash_ledger"&&_editRow){
-        const oldDesc=String(_editRow.description||"");
-        const newDesc=String(body.description??oldDesc);
-        const oldFx=_parseSuppFx(oldDesc);
-        const newFx=_parseSuppFx(newDesc);
-        // جمع افغانی نوشته‌شده در شرح، مبلغ خروجی صندوق را تعیین می‌کند تا صندوق و شرح هم‌خوان بمانند
-        if(newFx&&Math.abs((+body.amount_out||0)-newFx.afn)>0.009){
-          const fix=await sbPatch("cash_ledger",{amount_out:newFx.afn},"?id=eq."+encodeURIComponent(_editId));
-          if(fix!==null) body.amount_out=newFx.afn;
-        }
-        // بدهی دالری تامین‌کننده: پرداخت قبلی برمی‌گردد و پرداخت جدید کسر می‌شود
-        if(oldFx){ const nm=_suppFxName(oldDesc); if(nm) await adjustSupplierUsdDebtByName(nm,+oldFx.usd); }
-        if(newFx){ const nm=_suppFxName(newDesc); if(nm) await adjustSupplierUsdDebtByName(nm,-newFx.usd); }
+        // پرداخت قبلی به بدهی دالری برمی‌گردد و پرداخت جدید کسر می‌شود (مبلغ دالر یکسان = بدون تغییر خالص)
+        if(_cashFxOld&&_cashFxOldName) await adjustSupplierUsdDebtByName(_cashFxOldName,+_cashFxOld.usd);
+        if(_cashFxNew&&_cashFxNewName) await adjustSupplierUsdDebtByName(_cashFxNewName,-_cashFxNew.usd);
       }
       if(_editTable==="sales"&&_editRow){
         const oldDoz=+( _editRow.dozen||0), newDoz=+(body.dozen||0);
