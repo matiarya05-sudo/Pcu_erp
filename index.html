@@ -5632,19 +5632,61 @@ async function openPersonStatement(type,id,name){
     document.getElementById("stmt-final-bal").textContent=afn(bal);
     _stmtMeta={type,id,name,bal,totalDebit:totDebit,totalCredit:totCredit};
   } else {
-    // فروش‌های این مشتری
-    const sales=await sbGet("sales",`?cust_name=eq.${encodeURIComponent(name)}&order=date.asc`)||[];
-    sales.forEach(r=>rows.push({
-      date:r.date||r.sale_date||"—",
-      type:"فروش",
-      desc:(r.product||"—")+" | "+(r.dozen||0)+" درجن",
-      debit:+(r.total||r.total_amount||0),
-      credit:+(r.paid||0),
-      usd:0
-    }));
-    // وصولی‌های ثبت‌شده در collection_payments (علاوه بر paid فاکتورها)
-    const collects=await sbGet("collection_payments",`?cust_name=eq.${encodeURIComponent(name)}&select=date,amount,notes,receipt_no`)||[];
-    collects.forEach(r=>rows.push({
+    // ── همان منبع داده‌ی جدول مشتریان: هسته مشترک حساب مشتری ──
+    // جدول مشتریان (renderCust → loadCustomerLedger) وصول‌ها را از سه آرایه می‌گیرد:
+    //   sales (فاکتورها) + collection_payments (جدول وصول) + cash_ledger ورودی افغانی (رسیدهای صندوق)
+    // و ردیف‌ها را با cust_id و نام یکسان‌سازی‌شده (ي/ك و فاصله‌های اضافی) تطبیق می‌دهد.
+    // تاریخچه هم دقیقاً همین آرایه‌ها و همین تطبیق را می‌خواند تا وصولی‌های مستقل (بدون فروش) هم دیده شوند.
+    const [led,salesRes,collectRes]=await Promise.all([
+      loadCustomerLedger(true),
+      sbGet("sales","?select=*"),
+      sbGetQuiet("collection_payments","?select=*")
+    ]);
+    const _cid=String(id??"").trim();
+    const _allCustIds=new Set(CUSTOMERS.map(c=>String(c.id??"").trim()).filter(Boolean));
+    const _nameArg=normNameKey(name||"");
+    const _custRec=CUSTOMERS.find(c=>String(c.id)===_cid)
+      ||CUSTOMERS.find(c=>normNameKey(c.n)===_nameArg)||null;
+    // کلیدهای نام این مشتری (نام آرگومان + نام ثبت‌شده در لیست مشتریان)
+    const _cnames=[_nameArg,normNameKey(_custRec?.n||"")].filter(Boolean);
+    // تطبیق ردیف فروش/وصول با این مشتری: اول شناسه (مثل resolve هسته مشترک) بعد نام یکسان‌سازی‌شده
+    const _isThisCust=(row)=>{
+      if(!row) return false;
+      const rid=String(row.cust_id??row.customer_id??"").trim();
+      if(rid&&_allCustIds.has(rid)) return rid===_cid;
+      const rn=normNameKey(row.cust_name||row.customer_name||"");
+      return !!rn&&_cnames.includes(rn);
+    };
+    // نام مالک ردیف صندوق — عیناً همان منطق buildCustBalanceMaps: «type | description»
+    const _custNameKeys=[...new Set(CUSTOMERS.map(c=>normNameKey(c.n)).filter(Boolean))];
+    const _isThisCustCash=(r)=>{
+      if(!r) return false;
+      if(String(r.category||"in")!=="in") return false;
+      if(String(r.currency||"AFN").toUpperCase()!=="AFN") return false;
+      const txt=normNameKey(String(r.type||"")+" | "+String(r.description||""));
+      if(!txt) return false;
+      const owner=_custNameKeys.find(nk=>txt===nk||txt.includes("مشتری: "+nk)||txt.endsWith(" "+nk)||txt.startsWith(nk+" "))||"";
+      if(owner) return _cnames.includes(owner);
+      const d=normNameKey(r.description||"");
+      return !!d&&_cnames.some(nk=>d===nk||d.endsWith(" "+nk)||d.includes("مشتری: "+nk));
+    };
+    // ۱) فاکتورهای فروش این مشتری — عیناً همان آرایه‌ی sales هسته مشترک
+    //    (تاریخ/مدل/درجن از همان جدول sales غنی می‌شود، ولی عضویت ردیف‌ها همان لیست هسته است)
+    const _salesFull={};
+    (salesRes||[]).forEach(r=>{if(r&&r.id!=null) _salesFull[String(r.id)]=r;});
+    ((led&&led.data&&led.data.sales)||[]).filter(_isThisCust).forEach(src=>{
+      const r=Object.assign({},src,_salesFull[String(src.id)]||{});
+      rows.push({
+        date:String(r.date||r.sale_date||"").slice(0,10)||"—",
+        type:"فروش",
+        desc:(r.product||"—")+" | "+(r.dozen||0)+" درجن",
+        debit:+(r.total||r.total_amount||0),
+        credit:+(r.paid||0),
+        usd:0
+      });
+    });
+    // ۲) وصول‌های ثبت‌شده در جدول وصول (collection_payments) — همان منبع هسته مشترک
+    (collectRes||[]).filter(_isThisCust).forEach(r=>rows.push({
       date:String(r.date||"").slice(0,10)||"—",
       type:"وصول",
       desc:"وصول از مشتری"+(r.receipt_no?" | رسید "+r.receipt_no:"")+(r.notes?" | "+r.notes:""),
@@ -5652,10 +5694,25 @@ async function openPersonStatement(type,id,name){
       credit:+(r.amount||0),
       usd:0
     }));
-    rows.sort((a,b)=>a.date.localeCompare(b.date));
-    const totSale=rows.reduce((a,r)=>a+r.debit,0);
-    const totPaid=rows.reduce((a,r)=>a+r.credit,0);
-    const bal=totSale-totPaid;
+    // ۳) رسیدهای مستقل صندوق (وصول / پیش‌پرداخت از مشتری) — همان آرایه‌ی cash هسته مشترک
+    //    این وصولی‌ها در collection_payments ثبت نمی‌شوند ولی جدول مشتریان آن‌ها را به عنوان وصول می‌شمارد
+    ((led&&led.data&&led.data.cash)||[]).filter(_isThisCustCash).forEach(r=>rows.push({
+      date:String(r.date||"").slice(0,10)||"—",
+      type:"وصول",
+      desc:String(r.type||"وصول از مشتری")+(r.description?" | "+r.description:""),
+      debit:0,
+      credit:+(r.amount_in||0),
+      usd:0
+    }));
+    rows.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    // جمع‌ها: اگر مشتری در هسته مشترک باشد، عیناً همان اعداد جدول مشتریان
+    // (بدهی اول دوره + فروش − وصول جدول وصول − وصولی صندوق؛ وصولی‌های داخل sales.paid دوباره شمرده نمی‌شود)
+    const coreBal=_custRec?calcCustomerBalance(_custRec,led.maps):null;
+    const rowSale=rows.reduce((a,r)=>a+r.debit,0);
+    const rowPaid=rows.reduce((a,r)=>a+r.credit,0);
+    const totSale=coreBal?+coreBal.totalSales:rowSale;
+    const totPaid=coreBal?+coreBal.collected:rowPaid;
+    const bal=coreBal?+coreBal.remaining:Math.max(0,rowSale-rowPaid);
     document.getElementById("stmt-kpi").innerHTML=`
       <div style="background:var(--bl2);border-radius:10px;padding:10px;text-align:center">
         <div style="font-size:10px;color:var(--t2)">جمع فروش (؋)</div>
