@@ -1308,10 +1308,20 @@ notify pgrst, 'reload schema';</pre>
       </div>
       <div class="card">
         <div class="ct">💵 دفتر صندوق (چندارزی)</div>
+        <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;align-items:center">
+          <input class="search-bar" id="cash-search" style="flex:1;min-width:150px;margin:0" placeholder="جستجو در تاریخ، شرح، نوع یا مبلغ..." oninput="onCashSearchInput(this.value)"/>
+          <button onclick="cashSetCur('all')" id="cash-cur-all" class="bb by2" style="cursor:pointer;padding:4px 9px">همه</button>
+          <button onclick="cashSetCur('AFN')" id="cash-cur-AFN" class="bb bog" style="cursor:pointer;padding:4px 9px">؋ AFN</button>
+          <button onclick="cashSetCur('USD')" id="cash-cur-USD" class="bb bbl" style="cursor:pointer;padding:4px 9px">$ USD</button>
+          <button onclick="cashSetCur('PKR')" id="cash-cur-PKR" class="bb bg2" style="cursor:pointer;padding:4px 9px">Rs PKR</button>
+          <button onclick="cashSetCur('IRT')" id="cash-cur-IRT" class="bb by2" style="cursor:pointer;padding:4px 9px">تومان</button>
+        </div>
         <div class="tw"><table>
           <thead><tr><th>#</th><th>تاریخ</th><th>ارز</th><th>نوع</th><th>شرح</th><th>ورودی</th><th>خروجی</th><th>مانده</th><th>✏️</th></tr></thead>
           <tbody id="cash-tbody"></tbody>
         </table></div>
+        <div id="cash-pager" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px"></div>
+        <div class="ib info" style="font-size:10px;margin:8px 0 0">🔽 جدیدترین تراکنش‌ها در بالای جدول نمایش داده می‌شوند؛ ستون «مانده» به ترتیب زمانی (از قدیمی‌ترین تا جدیدترین) محاسبه می‌شود.</div>
       </div>
     </div>
     <!-- FIXED ASSETS -->
@@ -2439,6 +2449,35 @@ notify pgrst, 'reload schema';</pre>
     <div class="modal-foot">
       <button class="btn bsec" onclick="closeModal('modalEmpPay')">انصراف</button>
       <button class="btn bpri" onclick="saveEmpPay()" id="ep-btn">ثبت پرداخت ✓</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modalEditEmpPay">
+  <div class="modal">
+    <div class="modal-head"><h3>✏️ ویرایش پرداخت کارمند</h3><button class="close-btn" onclick="closeModal('modalEditEmpPay')">✕</button></div>
+    <div class="modal-body">
+      <div id="eep-msg"></div>
+      <input type="hidden" id="eep-id"/>
+      <div class="fg"><label>کارمند</label><input id="eep-empname" readonly/></div>
+      <div class="row2">
+        <div class="fg"><label>تاریخ</label><input id="eep-date" placeholder="۱۴۰۳/۰۹/۱۲"/></div>
+        <div class="fg"><label>نوع</label>
+          <select id="eep-type">
+            <option value="salary">معاش</option>
+            <option value="advance">پیش‌پرداخت</option>
+            <option value="bonus">پاداش</option>
+            <option value="deduction">کسر</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg"><label>مبلغ (؋)</label><input type="number" inputmode="decimal" id="eep-amt" min="0"/></div>
+      <div class="fg"><label>یادداشت</label><input id="eep-notes" placeholder="اختیاری..."/></div>
+      <div id="eep-rem-info" class="ib info" style="font-size:10.5px;display:none"></div>
+      <div class="ib warn" style="font-size:10px">⚠️ با ذخیره، تاریخ، مبلغ و شرح تراکنش مربوط در «صندوق چندارزی» هم خودکار به‌روز می‌شود (اگر نوع «کسر» باشد تراکنش صندوق حذف می‌شود).</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn bsec" onclick="closeModal('modalEditEmpPay')">انصراف</button>
+      <button class="btn bpri" onclick="saveEditEmpPay()" id="eep-btn">ذخیره تغییرات ✓</button>
     </div>
   </div>
 </div>
@@ -5332,6 +5371,108 @@ function _cashLive(base){
   });
   return live;
 }
+// ── دفتر صندوق: جدیدترین در بالا + جستجو/فیلتر ارز + صفحه‌بندی ──
+let _cashPage=1;
+const _cashPerPage=25;
+let _cashSearch="", _cashCurFilter="all", _cashBaseCache=null;
+const _CASH_CUR_CLS={all:"by2",AFN:"bog",USD:"bbl",PKR:"bg2",IRT:"by2"};
+function _syncCashCurButtons(){
+  ["all",...CASH_CURRENCIES].forEach(x=>{
+    const b=document.getElementById("cash-cur-"+x);
+    if(!b) return;
+    const active=x===_cashCurFilter;
+    b.className="bb "+(active?"by2":(_CASH_CUR_CLS[x]||"bbl"));
+    b.style.opacity=active?"1":".55";
+  });
+}
+function onCashSearchInput(v){
+  _cashSearch=String(v||"");
+  _cashPage=1;
+  _renderCashTable();
+}
+function cashSetCur(c){
+  _cashCurFilter=(c==="all"||CASH_CURRENCIES.includes(c))?c:"all";
+  _cashPage=1;
+  _syncCashCurButtons();
+  _renderCashTable();
+}
+function cashGoPage(n){
+  _cashPage=+n||1;
+  _renderCashTable();
+  const tb=document.getElementById("cash-tbody");
+  if(tb&&tb.closest) tb.closest(".tw")?.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+// رندر جدول صندوق: مانده روی «همه» تراکنش‌ها به ترتیب زمانی (قدیمی → جدید) حساب می‌شود،
+// سپس فیلتر/جستجو روی همه تراکنش‌ها اعمال و در آخر برای نمایش برعکس می‌شود تا جدیدترین‌ها بالا بیایند.
+function _renderCashTable(){
+  const tb=document.getElementById("cash-tbody");
+  const pg=document.getElementById("cash-pager");
+  if(!tb) return;
+  // ۱) مانده هر ردیف به ترتیب زمانی (قدیمی → جدید)
+  const base=_cashBaseCache||{AFN:0,USD:0,PKR:0,IRT:0};
+  const run={AFN:+base.AFN||0,USD:+base.USD||0,PKR:+base.PKR||0,IRT:+base.IRT||0};
+  const balById={}, seqById={};
+  allCash.forEach((r,i)=>{
+    const c=_cashCurrencyOf(r);
+    const amt=r.category==="in"?(+r.amount_in||0):(+r.amount_out||0);
+    run[c]+=r.category==="in"?amt:-amt;
+    balById[String(r.id)]=run[c];
+    seqById[String(r.id)]=i+1;
+  });
+  // ۲) فیلتر ارز و جستجو روی همه تراکنش‌ها (نه فقط صفحه جاری)
+  const q=String(_cashSearch||"").trim().toLowerCase();
+  let list=allCash.filter(r=>{
+    const c=_cashCurrencyOf(r);
+    if(_cashCurFilter!=="all"&&c!==_cashCurFilter) return false;
+    if(!q) return true;
+    const amt=r.category==="in"?(+r.amount_in||0):(+r.amount_out||0);
+    const hay=[r.date,r.type,r.description,c,r.category==="in"?"ورودی":"خروجی",amt].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+  // ۳) جدیدترین در بالا (برعکس ترتیب زمانی) + صفحه‌بندی
+  list=list.slice().reverse();
+  const per=Math.max(1,+_cashPerPage||25);
+  const totalPages=Math.max(1,Math.ceil(list.length/per));
+  if(_cashPage>totalPages) _cashPage=totalPages;
+  if(_cashPage<1) _cashPage=1;
+  const from=(_cashPage-1)*per;
+  const pageRows=list.slice(from,from+per);
+  if(!pageRows.length){
+    tb.innerHTML=`<tr><td colspan="9" style="text-align:center;color:var(--t3);padding:18px">${allCash.length?"هیچ تراکنشی با این فیلتر/جستجو پیدا نشد":"هنوز عملیات صندوق ثبت نشده — از دکمه «+ عملیات جدید» شروع کن"}</td></tr>`;
+  } else {
+    tb.innerHTML=pageRows.map(r=>{
+      const c=_cashCurrencyOf(r);
+      const bal=balById[String(r.id)]||0;
+      const meta=CASH_META[c]||CASH_META.AFN;
+      return`<tr>
+        <td style="color:var(--t3)">${seqById[String(r.id)]||0}</td><td>${r.date||"—"}</td>
+        <td><span class="bb ${meta.cls}" title="${meta.label}">${c}</span></td>
+        <td><span class="bb ${r.category==="in"?"bg2":"br2"}">${r.category==="in"?"ورودی":"خروجی"}</span></td>
+        <td style="font-size:11px;color:var(--t2)">${r.description||r.type||"—"}</td>
+        <td class="tdr" style="color:var(--gr)">${r.category==="in"?_cashFmt(c,r.amount_in):""}</td>
+        <td class="tdr" style="color:var(--rd)">${r.category==="out"?_cashFmt(c,r.amount_out):""}</td>
+        <td class="tdr" style="font-weight:700;color:${bal>=0?"var(--gd)":"var(--rd)"}">${_cashFmt(c,bal)}</td>
+        <td style="display:flex;gap:3px">
+          <button onclick="openEditRecord('cash_ledger',${r.id})" style="${_editBtnStyle('bl')}">✏️</button>
+          <button onclick="deleteRecord('cash_ledger',${r.id},'renderCash')" style="${_editBtnStyle('rd')}">🗑️</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+  // ۴) نوار صفحه‌بندی (قبلی / بعدی + شماره صفحه)
+  if(pg){
+    if(!list.length){ pg.innerHTML=""; }
+    else{
+      const btn="background:var(--b3);border:1px solid var(--bd2);color:var(--tx);border-radius:7px;padding:5px 12px;cursor:pointer;font-size:11px;font-family:inherit";
+      const noPrev=_cashPage<=1, noNext=_cashPage>=totalPages;
+      pg.innerHTML=`<div style="font-size:10.5px;color:var(--t3)">نمایش ${(from+1).toLocaleString("en-US")}–${Math.min(from+per,list.length).toLocaleString("en-US")} از ${list.length.toLocaleString("en-US")} تراکنش — صفحه ${_cashPage} از ${totalPages}</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button onclick="cashGoPage(${_cashPage-1})" ${noPrev?"disabled":""} style="${btn};opacity:${noPrev?".4":"1"}">قبلی</button>
+          <button onclick="cashGoPage(${_cashPage+1})" ${noNext?"disabled":""} style="${btn};opacity:${noNext?".4":"1"}">بعدی</button>
+        </div>`;
+    }
+  }
+}
 async function renderCash(){
   allCash=await sbGet("cash_ledger","?select=*&order=id.asc")||[];
   const base=await loadCashBase();
@@ -5357,30 +5498,9 @@ async function renderCash(){
 
   const tb=document.getElementById("cash-tbody");
   if(!tb) return;
-  if(!allCash.length){
-    tb.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--t3);padding:18px">هنوز عملیات صندوق ثبت نشده — از دکمه «+ عملیات جدید» شروع کن</td></tr>';
-    return;
-  }
-  const run={AFN:+base.AFN||0,USD:+base.USD||0,PKR:+base.PKR||0,IRT:+base.IRT||0};
-  tb.innerHTML=allCash.map((r,i)=>{
-    const c=_cashCurrencyOf(r);
-    const amt=r.category==="in"?(+r.amount_in||0):(+r.amount_out||0);
-    run[c]+=r.category==="in"?amt:-amt;
-    const meta=CASH_META[c]||CASH_META.AFN;
-    return`<tr>
-      <td style="color:var(--t3)">${i+1}</td><td>${r.date||"—"}</td>
-      <td><span class="bb ${meta.cls}" title="${meta.label}">${c}</span></td>
-      <td><span class="bb ${r.category==="in"?"bg2":"br2"}">${r.category==="in"?"ورودی":"خروجی"}</span></td>
-      <td style="font-size:11px;color:var(--t2)">${r.description||r.type||"—"}</td>
-      <td class="tdr" style="color:var(--gr)">${r.category==="in"?_cashFmt(c,r.amount_in):""}</td>
-      <td class="tdr" style="color:var(--rd)">${r.category==="out"?_cashFmt(c,r.amount_out):""}</td>
-      <td class="tdr" style="font-weight:700;color:${run[c]>=0?"var(--gd)":"var(--rd)"}">${_cashFmt(c,run[c])}</td>
-      <td style="display:flex;gap:3px">
-        <button onclick="openEditRecord('cash_ledger',${r.id})" style="${_editBtnStyle('bl')}">✏️</button>
-        <button onclick="deleteRecord('cash_ledger',${r.id},'renderCash')" style="${_editBtnStyle('rd')}">🗑️</button>
-      </td>
-    </tr>`;
-  }).join("");
+  _cashBaseCache=base;
+  _syncCashCurButtons();
+  _renderCashTable();
 }
 
 // ── موجودی چندارزی صندوق (AFN / USD / PKR / IRT) ──
@@ -10039,7 +10159,10 @@ async function showEmpPays(id,name){
     <td><span class="bb ${p.type==="deduction"?"br2":p.type==="advance"?"by2":"bg2"}">${p.type==="salary"?"معاش":p.type==="advance"?"پیش‌پرداخت":p.type==="bonus"?"پاداش":"کسر"}</span></td>
     <td class="tdr" style="font-weight:700;color:${p.type==="deduction"?"var(--rd)":"var(--gr)"}">${afn(p.amount_afn)}</td>
     <td style="color:var(--t2)">${_empNotesDisplay(p.notes)||"—"}</td>
-    <td><button onclick="deleteEmpPay('${String(p.id).replace(/'/g,"")}','${String(name).replace(/['\\]/g,"")}')" title="حذف پرداخت + تراکنش صندوق" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button></td>
+    <td style="display:flex;gap:3px">
+      <button onclick="openEditEmpPay('${String(p.id).replace(/'/g,"")}','${String(name).replace(/['\\]/g,"")}')" title="ویرایش پرداخت + همگام‌سازی صندوق" style="background:var(--bl2);border:1px solid rgba(59,158,255,.3);color:var(--bl);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">✏️</button>
+      <button onclick="deleteEmpPay('${String(p.id).replace(/'/g,"")}','${String(name).replace(/['\\]/g,"")}')" title="حذف پرداخت + تراکنش صندوق" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button>
+    </td>
   </tr>`;
   document.getElementById("emp-pay-tbody").innerHTML=pays.length?pays.map(rowHTML).join("")
     :'<tr><td colspan="5" style="text-align:center;padding:12px;color:var(--t3)">هیچ پرداختی ثبت نشده</td></tr>';
@@ -10047,6 +10170,182 @@ async function showEmpPays(id,name){
   sec.scrollIntoView({behavior:"smooth"});
 }
 
+// ══ ویرایش پرداخت کارمند + همگام‌سازی خودکار با صندوق چندارزی ══
+let _editEmpPayRow=null;
+// باز کردن مودال ویرایش با مقادیر فعلی همان پرداخت
+async function openEditEmpPay(payId,name){
+  const id=String(payId??"").trim();
+  if(!id) return;
+  let pay=null;
+  try{
+    const r=await sbGet("employee_payments","?id=eq."+encodeURIComponent(id)+"&select=*");
+    pay=Array.isArray(r)&&r.length?r[0]:null;
+  }catch(e){}
+  if(!pay) pay=(_empPaysAll||[]).find(p=>String(p.id)===id)||null;
+  if(!pay){alert("پرداخت پیدا نشد!");return;}
+  _editEmpPayRow=pay;
+  const empName=String(pay.employee_name||name||"").trim();
+  document.getElementById("eep-id").value=id;
+  document.getElementById("eep-empname").value=empName;
+  document.getElementById("eep-date").value=pay.date||pay.payment_date||"";
+  document.getElementById("eep-type").value=pay.type||"salary";
+  document.getElementById("eep-amt").value=+(pay.amount_afn||0);
+  document.getElementById("eep-notes").value=_empNotesDisplay(pay.notes);
+  document.getElementById("eep-msg").innerHTML="";
+  const btn=document.getElementById("eep-btn");
+  if(btn){btn.disabled=false;btn.textContent="ذخیره تغییرات ✓";}
+  const info=document.getElementById("eep-rem-info");
+  if(info){info.style.display="none";info.innerHTML="";}
+  openModal("modalEditEmpPay");
+  // نمایش وضعیت فعلی حساب کارمند (همان محاسبه واحد صفحه کارمندان)
+  if(info){
+    try{
+      const emps=(_allEmps&&_allEmps.length)?_allEmps:(await sbGet("employees","?select=*")||[]);
+      let empRow=pay.employee_id!=null?emps.find(e=>String(e.id)===String(pay.employee_id)):null;
+      if(!empRow) empRow=emps.find(e=>_empPayMatches({employee_id:null,employee_name:empName},e))||null;
+      if(empRow){
+        const pays=_empPaysAll.length?_empPaysAll:(await sbGet("employee_payments","?order=id.desc")||[]);
+        const s=getEmployeeSummary(empRow,pays,_empWageRowsAll);
+        info.style.display="block";
+        info.innerHTML=s.isDebtor
+          ?`قرضدار / پیش‌پرداخت فعلی: <b style="color:var(--rd)">${afn(s.debt)}</b> — معاش + اجرت: ${afn(s.totalEarned)} | پرداخت شده: ${afn(s.totalPaid)}`
+          :`باقی معاش فعلی: <b style="color:var(--gd)">${afn(s.due)}</b> — معاش + اجرت: ${afn(s.totalEarned)} | پرداخت شده: ${afn(s.totalPaid)}`;
+      }
+    }catch(e){}
+  }
+}
+async function saveEditEmpPay(){
+  const msgEl=document.getElementById("eep-msg");
+  const btn=document.getElementById("eep-btn");
+  const id=String(document.getElementById("eep-id").value||"").trim();
+  const amt=+(document.getElementById("eep-amt").value)||0;
+  const payDate=(document.getElementById("eep-date").value||"").trim();
+  const payType=document.getElementById("eep-type").value||"salary";
+  const cleanNote=_empNotesDisplay(document.getElementById("eep-notes").value);
+  const restoreBtn=()=>{ if(btn){btn.disabled=false;btn.textContent="ذخیره تغییرات ✓";} };
+  if(!id){msgEl.innerHTML='<div class="ib err">پرداخت پیدا نشد</div>';return;}
+  if(!payDate){msgEl.innerHTML='<div class="ib err">تاریخ الزامی است</div>';return;}
+  if(!(amt>0)){msgEl.innerHTML='<div class="ib err">مبلغ الزامی است</div>';return;}
+  if(btn){btn.disabled=true;btn.textContent="در حال ذخیره...";}
+  // ۰) ردیف پرداخت (از دیتابیس؛ در صورت خطا از کش)
+  let pay=null;
+  try{
+    const r=await sbGet("employee_payments","?id=eq."+encodeURIComponent(id)+"&select=*");
+    pay=Array.isArray(r)&&r.length?r[0]:null;
+  }catch(e){}
+  if(!pay&&_editEmpPayRow&&String(_editEmpPayRow.id)===id) pay=_editEmpPayRow;
+  if(!pay) pay=(_empPaysAll||[]).find(p=>String(p.id)===id)||null;
+  if(!pay){msgEl.innerHTML='<div class="ib err">پرداخت پیدا نشد — صفحه را تازه کن</div>';restoreBtn();return;}
+  const empName=String(pay.employee_name||document.getElementById("eep-empname").value||"").trim();
+  const oldDate=pay.date||pay.payment_date||"";
+  const oldAmt=+(pay.amount_afn||0);
+  const oldType=pay.type||"salary";
+  const oldCashId=_empPayCashId(pay);
+  const linkViaCol=pay.cash_tx_id!=null&&String(pay.cash_tx_id).trim()!=="";
+  // ۱) تراکنش صندوقِ لینک‌شده (اول لینک، بعد تاریخ + مبلغ + نام)
+  let cashRow=null, cashLookupFailed=false;
+  if(oldCashId!=null){
+    const r=await sbGetQuiet("cash_ledger",`?select=*&id=eq.${encodeURIComponent(oldCashId)}`);
+    if(Array.isArray(r)) cashRow=r[0]||null;
+    else cashLookupFailed=true; // خطای خواندن → هیچ تراکنش تازه‌ای ساخته نمی‌شود
+  }
+  if(!cashRow&&!cashLookupFailed&&oldCashId==null&&oldType!=="deduction"&&oldAmt>0){
+    const cands=await sbGetQuiet("cash_ledger",
+      `?select=*&category=eq.out&amount_out=eq.${oldAmt}&date=eq.${encodeURIComponent(oldDate)}&order=id.desc`);
+    if(Array.isArray(cands)&&cands.length){
+      cashRow=cands.find(c=>_isCashEmpPayType(c.type)&&normNameKey(_empNameFromCashRow(c))===normNameKey(empName))
+        ||cands.find(c=>_isCashEmpPayType(c.type))
+        ||null;
+    }
+  }
+  // ۲) ذخیره پرداخت (لینک قبلی صندوق دست‌نخورده می‌ماند؛ اگر با مارکر بود حفظ می‌شود)
+  const noteForSave=(!linkViaCol&&oldCashId!=null)?_empNotesWithCash(cleanNote,oldCashId):cleanNote;
+  const payBody={date:payDate,amount_afn:amt,type:payType,notes:noteForSave};
+  if(pay.payment_date!==undefined) payBody.payment_date=payDate;
+  window._lastSBError=null;
+  let res=await sbPatch("employee_payments",payBody,"?id=eq."+encodeURIComponent(id));
+  if(res===null&&payBody.payment_date!==undefined){
+    // ستون payment_date در دیتابیس قدیمی نیست → بدون آن دوباره
+    delete payBody.payment_date;
+    window._lastSBError=null;
+    res=await sbPatch("employee_payments",payBody,"?id=eq."+encodeURIComponent(id));
+  }
+  if(res===null){
+    msgEl.innerHTML=sbErrorHTML("خطا در ذخیره پرداخت — چیزی تغییر نکرد");
+    restoreBtn();
+    return;
+  }
+  // ۳) همگام‌سازی خودکار تراکنش صندوق چندارزی (تاریخ، مبلغ، شرح)
+  let cashWarn="";
+  let newCashId=oldCashId??null;
+  try{
+    if(payType==="deduction"){
+      // «کسر» پول نقد نیست → تراکنش صندوق ندارد
+      if(cashRow){
+        window._lastSBError=null;
+        const d=await sbDelete("cash_ledger","?id=eq."+encodeURIComponent(String(cashRow.id)));
+        if(d===null) cashWarn=sbErrorText(); else newCashId=null;
+      } else newCashId=null;
+    } else if(cashRow){
+      window._lastSBError=null;
+      const cbody={date:payDate,amount_out:amt,description:empName};
+      if(!_isCashEmpPayType(cashRow.type)){ cbody.type="پرداخت معاش"; cbody.category="out"; cbody.amount_in=0; }
+      const cp=await sbPatch("cash_ledger",cbody,"?id=eq."+encodeURIComponent(String(cashRow.id)));
+      if(cp===null) cashWarn=sbErrorText();
+      newCashId=cashRow.id;
+    } else if(!cashLookupFailed){
+      window._lastSBError=null;
+      const created=await sbPost("cash_ledger",{date:payDate,category:"out",type:"پرداخت معاش",description:empName,amount_in:0,amount_out:amt});
+      if(!created) cashWarn=sbErrorText(); else newCashId=created[0]?.id??null;
+    } else {
+      cashWarn="تراکنش صندوق خوانده نشد";
+    }
+  }catch(e){ cashWarn=String(e?.message||e); }
+  // ۴) لینک دو طرف یکی می‌شود (مثلاً وقتی نوع از/به «کسر» تغییر کرد)
+  if(!cashWarn&&String(newCashId??"")!==String(oldCashId??"")){
+    try{
+      if(linkViaCol){
+        window._lastSBError=null;
+        const lp=await sbPatch("employee_payments",{cash_tx_id:newCashId},"?id=eq."+encodeURIComponent(id));
+        if(lp===null) await sbPatch("employee_payments",{notes:_empNotesWithCash(cleanNote,newCashId)},"?id=eq."+encodeURIComponent(id));
+      } else {
+        window._lastSBError=null;
+        await sbPatch("employee_payments",{notes:_empNotesWithCash(cleanNote,newCashId)},"?id=eq."+encodeURIComponent(id));
+      }
+    }catch(e){}
+  }
+  // ۵) پاک‌کردن کش + محاسبه مجدد «پرداخت شده» و «باقی / قرضدار» با همان تابع واحد
+  _empPaysAll=[]; _empOrphanChecked=false;
+  showSaved();
+  let empId=(pay.employee_id!=null&&String(pay.employee_id).trim()!=="")?pay.employee_id:null;
+  if(empId==null){
+    const erow=(_allEmps||[]).find(e=>_empPayMatches({employee_id:null,employee_name:empName},e));
+    if(erow) empId=erow.id;
+  }
+  let sumTxt="";
+  try{
+    const emps=(_allEmps&&_allEmps.length)?_allEmps:(await sbGet("employees","?select=*")||[]);
+    let empRow=empId!=null?emps.find(e=>String(e.id)===String(empId)):null;
+    if(!empRow) empRow=emps.find(e=>_empPayMatches({employee_id:null,employee_name:empName},e))||null;
+    if(empRow){
+      const pays=await sbGet("employee_payments","?order=id.desc")||[];
+      _empPaysAll=pays;
+      const s=getEmployeeSummary(empRow,pays,_empWageRowsAll);
+      sumTxt=`<div style="margin-top:5px;font-size:10.5px">پرداخت شده: <b>${afn(s.totalPaid)}</b> | ${s.isDebtor?`قرضدار / پیش‌پرداخت: <b>${afn(s.debt)}</b>`:`باقی معاش: <b>${afn(s.due)}</b>`}</div>`;
+    }
+  }catch(e){}
+  msgEl.innerHTML=cashWarn
+    ?`<div class="ib warn" style="flex-direction:column;align-items:flex-start"><div>⚠️ پرداخت ذخیره شد ولی تراکنش صندوق همگام نشد: ${escHTML(cashWarn)}</div>${sumTxt}</div>`
+    :`<div class="ib ok" style="flex-direction:column;align-items:flex-start"><div>✅ پرداخت و تراکنش صندوق چندارزی ذخیره شد</div>${sumTxt}</div>`;
+  _editEmpPayRow=null;
+  if(typeof refreshAll==="function"){ try{ await refreshAll("edit emp payment"); }catch(e){} }
+  await renderEmp();
+  setTimeout(async()=>{
+    closeModal("modalEditEmpPay");
+    await showEmpPays(empId,empName);
+  },cashWarn?2000:1000);
+  if(cashWarn) restoreBtn();
+}
 // حذف یک پرداخت کارمند + تراکنش صندوقِ لینک‌شده (هم شناسه عددی، هم رشته‌ای/UUID)
 async function deleteEmpPay(payId,name){
   const id=String(payId??"").trim();
