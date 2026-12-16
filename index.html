@@ -1162,7 +1162,7 @@ notify pgrst, 'reload schema';</pre>
           <button class="btn bpri" onclick="openModal('modalAddCust')">+ مشتری جدید</button>
         </div>
         <div style="display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap" id="prov-btns"></div>
-        <div class="ib info" style="font-size:10.5px;margin-bottom:8px">✏️ Admin می‌تواند موجودی اول و اطلاعات مشتریان را ویرایش کند</div>
+        <div class="ib info" style="font-size:10.5px;margin-bottom:8px">✏️ Admin می‌تواند موجودی اول و اطلاعات مشتریان را ویرایش کند — 🗑️ حذف مشتری فقط با تأیید (و هشدار تراکنش‌های مرتبط) انجام می‌شود</div>
         <div class="tw"><table>
           <thead><tr><th>#</th><th>نام مشتری</th><th>ولایت</th><th>📞 تماس</th><th>موجودی اول</th><th>فروش جدید</th><th>وصول</th><th>طلب کل</th><th></th></tr></thead>
           <tbody id="cust-tbody"><tr><td colspan="9" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
@@ -1259,7 +1259,7 @@ notify pgrst, 'reload schema';</pre>
           <div class="ct" style="margin-bottom:0">🏭 حساب تامین‌کنندگان</div>
           <button class="btn bpri" onclick="openModal('modalAddSupp')">+ تامین‌کننده جدید</button>
         </div>
-        <div class="ib info" style="font-size:10.5px;margin-bottom:8px">✏️ Admin می‌تواند بدهی و اطلاعات تامین‌کنندگان را ویرایش کند</div>
+        <div class="ib info" style="font-size:10.5px;margin-bottom:8px">✏️ Admin می‌تواند بدهی و اطلاعات تامین‌کنندگان را ویرایش کند — 🗑️ حذف تامین‌کننده فقط با تأیید (و هشدار خریدها/پرداخت‌های مرتبط) انجام می‌شود</div>
         <div class="tw"><table>
           <thead><tr><th>#</th><th>نام تامین‌کننده</th><th>بدهی دالری ($)</th><th>بدهی افغانی (؋)</th><th>وضعیت</th><th>عملیات</th></tr></thead>
           <tbody id="supp-tbody"><tr><td colspan="6" style="text-align:center;padding:20px"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
@@ -9500,7 +9500,8 @@ function renderCustTable(balMap){
       <td>${tot>0?`<span class="bb br2">${afn(tot)}</span>`:'<span class="bb bg2">تسویه ✅</span>'}</td>
       <td style="display:flex;gap:4px">${waBtn}${isAdmin?`<button onclick="openEditCust('${c.id}')" style="background:var(--g3);border:1px solid rgba(232,160,32,.3);color:var(--gd);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">✏️</button>
         <button onclick="openCustCRM('${c.id}','${c.n.replace(/'/g,'')}')" style="background:var(--bl2);border:1px solid rgba(59,158,255,.3);color:var(--bl);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">📝</button>
-        <button onclick="openPersonStatement('cust','${c.id}','${c.n.replace(/'/g,'')}')" style="background:var(--gr2);border:1px solid rgba(46,204,122,.3);color:var(--gr);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">📊</button>`:""}</td>
+        <button onclick="openPersonStatement('cust','${c.id}','${c.n.replace(/'/g,'')}')" style="background:var(--gr2);border:1px solid rgba(46,204,122,.3);color:var(--gr);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">📊</button>
+        <button onclick="deleteCustomer('${String(c.id).replace(/'/g,'')}')" title="حذف مشتری" style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">🗑️</button>`:""}</td>
     </tr>`;
   }).join("");
 }
@@ -9548,6 +9549,91 @@ async function saveAddCust(){
   document.getElementById("ac-btn").disabled=false;document.getElementById("ac-btn").textContent="اضافه کردن ✓";
   document.getElementById("ac-msg").innerHTML='<div class="ib ok">✅ مشتری اضافه شد!</div>';
   showSaved();setTimeout(()=>{closeModal("modalAddCust");renderCust();populateDropdowns();},1000);
+}
+
+// ── ذخیره فهرست مشتریان در Supabase (settings.customers_data) ──
+// همان قالبی که saveEditCust / saveAddCust استفاده می‌کنند
+async function saveCustomersData(){
+  try{
+    const custData=JSON.stringify(CUSTOMERS.map(c=>({id:c.id,n:c.n,p:c.p,ob:c.ob,ph:c.ph||""})));
+    const existing=await sbGet("settings","?key=eq.customers_data");
+    if(existing===null) return false;   // خطای خواندن → بدون ذخیره برمی‌گردد تا رکورد اشتباه ساخته نشود
+    const res=(existing&&existing.length>0)
+      ? await sbPatch("settings",{value:custData,updated_at:new Date().toISOString()},"?key=eq.customers_data")
+      : await sbPost("settings",{key:"customers_data",value:custData});
+    return res!==null;
+  }catch(e){ console.warn("saveCustomersData:",e); return false; }
+}
+
+// ── حذف مشتری ──
+// قبل از حذف، تراکنش‌های مرتبط (فاکتور فروش / وصول جدول وصول / رسید صندوق) از همان
+// هسته مشترک حساب مشتری شمرده می‌شوند:
+//   • بدون تراکنش (مثلاً ردیف تکراری اشتباهی) → فقط تأیید ساده
+//   • با تراکنش → هشدار دقیق با تعداد هر نوع + تأیید صریح دو مرحله‌ای
+// تراکنش‌ها پاک نمی‌شوند تا جمع طلبات، داشبورد و ترازنامه همخوان بمانند.
+async function deleteCustomer(id){
+  const idx=CUSTOMERS.findIndex(c=>String(c.id)===String(id));
+  if(idx<0){ alert("مشتری پیدا نشد!"); return; }
+  const cust=CUSTOMERS[idx];
+  const nm=String(cust.n||"").trim()||("مشتری #"+id);
+  // ۱) شمارش تراکنش‌های مرتبط از دفتر مشتری (loadCustomerLedger)
+  let salesN=0,collectsN=0,cashN=0;
+  try{
+    const led=await loadCustomerLedger(true);
+    const key=String(cust.id).trim();
+    const resolve=(led&&led.maps&&led.maps.resolve)||(()=>null);
+    salesN=((led&&led.data&&led.data.sales)||[]).filter(r=>String(resolve(r)||"")===key).length;
+    collectsN=((led&&led.data&&led.data.collects)||[]).filter(r=>String(resolve(r)||"")===key).length;
+    // رسیدهای صندوق با همان منطق تطبیق نامِ buildCustBalanceMaps
+    const nk=normNameKey(nm);
+    cashN=((led&&led.data&&led.data.cash)||[]).filter(r=>{
+      if(String(r.category||"in")!=="in") return false;
+      if(String(r.currency||"AFN").toUpperCase()!=="AFN") return false;
+      const txt=normNameKey(String(r.type||"")+" | "+String(r.description||""));
+      return !!nk&&(txt===nk||txt.includes("مشتری: "+nk)||txt.endsWith(" "+nk)||txt.startsWith(nk+" "));
+    }).length;
+  }catch(e){ console.warn("deleteCustomer count:",e); }
+  const linked=salesN+collectsN+cashN;
+  // ۲) تأیید کاربر
+  if(linked>0){
+    const lines=[];
+    if(salesN) lines.push(`• ${salesN} فاکتور فروش`);
+    if(collectsN) lines.push(`• ${collectsN} وصول ثبت‌شده (جدول وصول)`);
+    if(cashN) lines.push(`• ${cashN} رسید صندوق`);
+    const warn=`⚠️ هشدار: مشتری «${nm}» ${linked} تراکنش مرتبط دارد:\n${lines.join("\n")}\n\n`+
+      `با حذف مشتری، این تراکنش‌ها پاک نمی‌شوند و در سیستم می‌مانند تا جمع طلبات، داشبورد و ترازنامه همخوان بماند؛ `+
+      `فقط نام مشتری از فهرست مشتریان حذف می‌شود.\n`+
+      `برای پاک شدن کامل حساب، اول فاکتورها/وصول‌های او را حذف یا به مشتری دیگری منتقل کن.\n\n`+
+      `آیا با حذف مشتری «${nm}» با وجود ${linked} تراکنش مطمئن هستی؟`;
+    if(!confirm(warn)) return;
+    if(!confirm(`تأیید نهایی: حذف مشتری «${nm}» با ${linked} تراکنش مرتبط — این عملیات قابل بازگشت نیست. ادامه؟`)) return;
+  }else{
+    if(!confirm(`آیا از حذف «${nm}» مطمئن هستید؟`)) return;
+  }
+  // ۳) حذف از لیست + ذخیره در Supabase (در صورت خطا رکورد برمی‌گردد)
+  window._lastSBError=null;
+  const backup={...cust};
+  CUSTOMERS.splice(idx,1);
+  const ok=await saveCustomersData();
+  if(!ok){
+    CUSTOMERS.splice(idx,0,backup);
+    alert("خطا در حذف مشتری:\n"+sbErrorText());
+    return;
+  }
+  // ۴) پاک‌سازی کش‌ها و انتخاب/جستجوی بازِ همان مشتری
+  _custLedgerCache=null;
+  window._custBalMap=null; window._lastSalesMap=null; window._custDebtMap={};
+  if(_selCust&&String(_selCust.id)===String(id)) _selCust=null;
+  if(_selCustOrd&&String(_selCustOrd.id)===String(id)) _selCustOrd=null;
+  if(_cpCust&&String(_cpCust.id)===String(id)) _cpCust=null;
+  if(_coCust&&String(_coCust.id)===String(id)) _coCust=null;
+  if(_provF!=="همه"&&!CUSTOMERS.some(c=>c.p===_provF)) _provF="همه";
+  showSaved();
+  // ۵) بازخوانی فهرست‌ها/autocompleteها و همه جمع‌های داشبورد و ترازنامه
+  populateDropdowns();
+  await refreshAll("delete customer #"+id);
+  await renderCust();
+  if(currentPage()==="collect"){ try{ await renderCollect(); }catch(e){} }
 }
 
 // ── SUPPLIERS ویرایش ──
@@ -9608,6 +9694,8 @@ async function renderSupp(){
             style="background:rgba(46,204,122,.12);border:1px solid rgba(46,204,122,.3);color:var(--gr);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">💵 پرداخت</button>
           <button onclick="openEditSupp('${s.id}')"
             style="background:var(--g3);border:1px solid rgba(232,160,32,.3);color:var(--gd);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">✏️ ادیت</button>
+          <button onclick="deleteSupplier('${String(s.id).replace(/'/g,'')}')" title="حذف تامین‌کننده"
+            style="background:var(--r2);border:1px solid rgba(240,82,82,.3);color:var(--rd);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:10px;font-family:inherit">🗑️ حذف</button>
         `:""}
       </td>
     </tr>`;
@@ -9694,6 +9782,119 @@ async function saveAddSupp(){
     document.getElementById("as-btn").textContent="اضافه کردن ✓";
     document.getElementById("as-msg").innerHTML='<div class="ib err">❌ خطا! دوباره امتحان کن</div>';
   }
+}
+
+// ── حذف یک ردیف از نسخه پشتیبان تامین‌کنندگان در settings (suppliers_data) ──
+async function _removeSuppFromSettings(sid,nk){
+  try{
+    const rows=await sbGetQuiet("settings","?key=eq.suppliers_data");
+    let list=[];
+    try{ list=JSON.parse(((Array.isArray(rows)&&rows[0]?.value)||"[]"))||[]; }catch(e){ list=[]; }
+    if(!Array.isArray(list)||!list.length) return true;
+    const kept=list.filter(x=>!(String(x?.id??"")===sid||(nk&&normNameKey(x?.n||x?.name)===nk)));
+    if(kept.length===list.length) return true;   // ردیفی با این نام/شناسه نبود
+    const val=JSON.stringify(kept);
+    const res=(Array.isArray(rows)&&rows.length)
+      ? await sbPatch("settings",{value:val,updated_at:new Date().toISOString()},"?key=eq.suppliers_data")
+      : await sbPost("settings",{key:"suppliers_data",value:val});
+    return res!==null;
+  }catch(e){ console.warn("_removeSuppFromSettings:",e); return false; }
+}
+
+// ── حذف تامین‌کننده ──
+// تراکنش‌های مرتبط = خریدهای مواد + پرداخت‌های «پرداخت به تامین‌کننده» در صندوق.
+//   • بدون تراکنش (مثلاً ردیف تکراری اشتباهی) → تأیید ساده و حذف کامل
+//     (بدهی supplier_balances + جدول suppliers + settings + شماره تماس + فهرست‌ها)
+//   • با تراکنش → هشدار دقیق با تعداد + تأیید صریح دو مرحله‌ای؛ خریدها/پرداخت‌ها پاک نمی‌شوند
+//     تا بدهی‌ها و ترازنامه همخوان بمانند و کاربر اول بتواند تراکنش‌ها را حذف/منتقل کند.
+async function deleteSupplier(id,refreshFn){
+  const sid=String(id??"").trim();
+  if(!sid){ alert("تامین‌کننده پیدا نشد!"); return; }
+  // ۱) تامین‌کننده را از همان دفتر یکپارچه صفحه تامین‌کنندگان پیدا کن
+  let entry=null;
+  try{ const u=await loadSupplierUnified(false); entry=((u&&u.list)||[]).find(x=>String(x.id)===sid)||null; }catch(e){}
+  if(!entry){
+    const g=SUPPLIERS.find(s=>String(s.id)===sid);
+    if(g) entry={id:sid,n:g.n};
+  }
+  if(!entry){ alert("تامین‌کننده پیدا نشد!"); return; }
+  const nm=String(entry.n||"").trim();
+  const nk=normNameKey(nm);
+  // ۲) شمارش تراکنش‌های مرتبط
+  let purN=0,payN=0;
+  try{
+    const purs=await sbGetQuiet("purchases","?select=id,supplier_id,supplier_name")||[];
+    purN=(Array.isArray(purs)?purs:[]).filter(r=>(r.supplier_id!=null&&String(r.supplier_id)===sid)||(nk&&normNameKey(r.supplier_name)===nk)).length;
+    const pays=await sbGetQuiet("cash_ledger",`?select=id,type,description&category=eq.out&type=eq.${encodeURIComponent("پرداخت به تامین‌کننده")}`)||[];
+    payN=(Array.isArray(pays)?pays:[]).filter(r=>{
+      const d=normNameKey(String(r.description||""));
+      return !!nk&&(d===nk||d.startsWith(nk+" ")||d.startsWith(nk+" -"));
+    }).length;
+  }catch(e){ console.warn("deleteSupplier count:",e); }
+  const linked=purN+payN;
+  // ۳) تأیید کاربر
+  if(linked>0){
+    const lines=[];
+    if(purN) lines.push(`• ${purN} خرید مواد`);
+    if(payN) lines.push(`• ${payN} پرداخت به تامین‌کننده (صندوق)`);
+    const warn=`⚠️ هشدار: تامین‌کننده «${nm}» ${linked} تراکنش مرتبط دارد:\n${lines.join("\n")}\n\n`+
+      `با حذف تامین‌کننده، خریدها و پرداخت‌های او پاک نمی‌شوند؛ اما ردیف بدهی (supplier_balances)، نام در جدول suppliers و شماره تماسش حذف می‌شود.\n`+
+      `چون خریدها باقی می‌مانند، نام او از روی خریدها دوباره در فهرست دیده می‌شود (بدون بدهی قبلی).\n`+
+      `برای حذف کامل و حفظ همخوانی حساب‌ها، اول خریدها/پرداخت‌های او را حذف یا به تامین‌کننده دیگری منتقل کن.\n\n`+
+      `آیا با حذف «${nm}» با وجود ${linked} تراکنش مطمئن هستی؟`;
+    if(!confirm(warn)) return;
+    if(!confirm(`تأیید نهایی: حذف تامین‌کننده «${nm}» با ${linked} تراکنش مرتبط — این عملیات قابل بازگشت نیست. ادامه؟`)) return;
+  }else{
+    if(!confirm(`آیا از حذف «${nm}» مطمئن هستید؟`)) return;
+  }
+  // ۴) حذف رکوردهای دیتابیس — اول ردیف بدهی (اصلی)، بعد جدول اختیاری suppliers
+  window._lastSBError=null;
+  const numericId=/^\d+$/.test(sid);
+  const balErrs=[];
+  const b1=await sbDelete("supplier_balances","?supplier_id=eq."+encodeURIComponent(sid));
+  if(b1===null) balErrs.push("supplier_balances (شناسه): "+sbErrorText());
+  if(nm){
+    const b2=await sbDelete("supplier_balances","?supplier_name=eq."+encodeURIComponent(nm));
+    if(b2===null) balErrs.push("supplier_balances (نام): "+sbErrorText());
+  }
+  if(balErrs.length){
+    alert("خطا در حذف بدهی تامین‌کننده:\n"+balErrs.join("\n"));
+    return;
+  }
+  // جدول suppliers اختیاری است؛ خطای آن مانع ادامه حذف نمی‌شود
+  try{
+    if(numericId){
+      const r1=await fetch(`${SB_URL}/rest/v1/suppliers?id=eq.${encodeURIComponent(sid)}`,{method:"DELETE",headers:SB_HEADERS});
+      if(!r1.ok) console.warn("delete suppliers by id:",r1.status);
+    }
+    if(nm){
+      const r2=await fetch(`${SB_URL}/rest/v1/suppliers?name=eq.${encodeURIComponent(nm)}`,{method:"DELETE",headers:SB_HEADERS});
+      if(!r2.ok) console.warn("delete suppliers by name:",r2.status);
+    }
+  }catch(e){ console.warn("delete suppliers table:",e); }
+  // ۵) نسخه پشتیبان settings + شماره تماس
+  await _removeSuppFromSettings(sid,nk);
+  S.suppPhones=S.suppPhones||{};
+  let phChanged=false;
+  Object.keys(S.suppPhones).forEach(k=>{ if(String(k)===sid){ delete S.suppPhones[k]; phChanged=true; } });
+  if(phChanged){ try{ await saveSuppPhones(); }catch(e){} }
+  // ۶) پاک‌سازی فهرست‌ها و کش‌ها (تا از لیست/انتخاب/autocomplete هم حذف شود)
+  for(let i=SUPPLIERS.length-1;i>=0;i--){
+    const s=SUPPLIERS[i];
+    if(String(s.id)===sid||(nk&&normNameKey(s.n)===nk)) SUPPLIERS.splice(i,1);
+  }
+  if(S.suppMap){ delete S.suppMap[sid]; }
+  if(nk&&_suppPersistSeen) delete _suppPersistSeen[nk];
+  _suppUnifiedCache=null;
+  _buySuppList=[];
+  if(_buySuppPick&&(String(_buySuppPick.id)===sid||(nk&&normNameKey(_buySuppPick.n)===nk))) setBuySuppPick(null);
+  showSaved();
+  // ۷) بازخوانی dropdown/autocompleteها و جمع‌های داشبورد و ترازنامه
+  populateDropdowns();
+  await refreshAll("delete supplier #"+sid);
+  const fn=(typeof refreshFn==="string"&&refreshFn)?refreshFn:"renderSupp";
+  if(typeof window[fn]==="function") await window[fn]();
+  else await renderSupp();
 }
 
 // ── EMPLOYEES ──
@@ -12346,9 +12547,11 @@ async function deleteEmployee(id,refreshFn){
   const nm=nameVals[0]||("کارمند #"+id);
   // تراکنش‌های صندوقِ پرداخت معاش این کارمند (تا صندوق و سود و زیان با معاش پاک‌شده هم‌خوان بمانند)
   let cashIds=[];
+  let payCount=0;
   try{
     const orTerms=[`employee_id.eq.${encodeURIComponent(id)}`,...nameVals.map(n=>`employee_name.eq.${encodeURIComponent(n)}`)].join(",");
     const pays=await sbGet("employee_payments",`?or=(${orTerms})&order=id.desc`)||[];
+    payCount=pays.length;
     for(const p of pays){
       if(p.type==="deduction"||!(+p.amount_afn||0)) continue;
       const linked=_empPayCashId(p);
@@ -12359,8 +12562,26 @@ async function deleteEmployee(id,refreshFn){
       else if(cands.length===1) cashIds.push(cands[0].id);
     }
   }catch(e){}
-  const cashNote=cashIds.length?`\n${cashIds.length} تراکنش صندوق مربوط به معاش هم پاک می‌شود.`:"";
-  if(!confirm(`آیا مطمئنی؟\nکارمند «${nm}» #${id} حذف شود؟\nپرداخت‌های معاش او هم پاک می‌شوند و رکوردهای تولید از کارمند جدا می‌شوند.${cashNote}`)) return;
+  // شمارش رکوردهای تولید (فقط از کارمند جدا می‌شوند و خودشان پاک نمی‌شوند)
+  let prodCount=0;
+  try{ const pr=await sbGetQuiet("production","?select=id&employee_id=eq."+encodeURIComponent(id)); prodCount=Array.isArray(pr)?pr.length:0; }catch(e){}
+  const linkedCount=payCount+cashIds.length;
+  // بدون تراکنش (مثلاً ورود اشتباهی/تکراری) → تأیید ساده
+  // با تراکنش (معاش/پیش‌پرداخت/صندوق) → هشدار دقیق با تعداد + تأیید صریح دو مرحله‌ای
+  if(linkedCount>0){
+    const lines=[];
+    if(payCount) lines.push(`• ${payCount} پرداخت معاش/پیش‌پرداخت`);
+    if(cashIds.length) lines.push(`• ${cashIds.length} تراکنش صندوق مربوط به معاش`);
+    const warn=`⚠️ هشدار: کارمند «${nm}» ${linkedCount} تراکنش مرتبط دارد:\n${lines.join("\n")}\n\n`+
+      `با حذف کارمند، پرداخت‌های معاش و تراکنش‌های صندوقِ آنها پاک می‌شوند`+
+      (prodCount?` و ${prodCount} رکورد تولید از کارمند جدا می‌شود (خودِ تولید پاک نمی‌شود)`:"")+`.\n`+
+      `اگر نمی‌خواهی پرداخت‌های معاش پاک شوند، اول آنها را بررسی/اصلاح کن.\n\n`+
+      `آیا با حذف کارمند «${nm}» همراه با ${linkedCount} تراکنش مطمئن هستی؟`;
+    if(!confirm(warn)) return;
+    if(!confirm(`تأیید نهایی: حذف کارمند «${nm}» همراه با ${linkedCount} تراکنش مرتبط — این عملیات قابل بازگشت نیست. ادامه؟`)) return;
+  }else{
+    if(!confirm(`آیا از حذف «${nm}» مطمئن هستید؟`+(prodCount?`\n(${prodCount} رکورد تولید از کارمند جدا می‌شود — پاک نمی‌شوند)` : ""))) return;
+  }
   window._lastSBError=null;
   // ۱) خروجی‌های صندوق مربوط به معاش این کارمند
   if(cashIds.length) await _delCash(cashIds);
@@ -12385,8 +12606,9 @@ async function deleteEmployee(id,refreshFn){
   _allEmps=(_allEmps||[]).filter(x=>String(x.id)!==String(id));
   _empList=(_empList||[]).filter(x=>String(x.id)!==String(id));
   if(String(_editEmpId)===String(id)) _editEmpId=null;
-  // ۵) بازخوانی KPIها (صندوق و سود و زیان هم تازه شوند)
+  // ۵) بازخوانی KPIها (صندوق و سود و زیان هم تازه شوند) + dropdown/autocompleteها (لیست کارگر تولید)
   await refreshAll("delete employee #"+id);
+  try{ populateDropdowns(); }catch(e){ console.warn("populateDropdowns after employee delete:",e); }
   // «حساب سرکاریگران» در تنظیمات و سود/زیان داشبورد باید همان لحظه تازه شوند
   try{ await renderSettings(); }
   catch(e){ console.warn("renderSettings after employee delete:",e); }
