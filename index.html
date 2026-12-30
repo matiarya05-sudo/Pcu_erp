@@ -3594,7 +3594,31 @@ async function submitDelivery(){
 //  فابریکه حیات‌زاده
 // ══════════════════════════════════════════════════════
 
-const SB_URL = "https://vkdlcaeylmtzarridhem.supabase.co";
+// ── آدرس پایه Supabase (باید کامل باشد) ──
+// آدرس درست پروژه: https://vkdlcaeylmtzarridhem.supabase.co
+// اگر آدرس ناقص/بدون دامنه وارد شود (مثلاً فقط «vkdlcaeylmtzarridhem» یا
+// «vkdlcaeylmtzarridhem.supabase»)، این تابع آن را به شکل کامل تصحیح می‌کند
+// تا خطای net::ERR_NAME_NOT_RESOLVED پیش نیاید.
+const SB_DEFAULT_URL = "https://vkdlcaeylmtzarridhem.supabase.co";
+function sbNormalizeBaseUrl(v){
+  const raw = String(v || "").trim();
+  if(!raw) return SB_DEFAULT_URL;
+  let u = raw;
+  if(!/^https?:\/\//i.test(u)) u = "https://" + u.replace(/^\/+/, "");
+  u = u.replace(/\/+$/, "");
+  // فقط project-ref یا دامنه ناقص → دامنه کامل Supabase ساخته می‌شود
+  const m = u.match(/^https?:\/\/([a-z0-9]{16,24})(?:\.supa(?:b(?:a(?:s(?:e(?:\.(?:c(?:o)?)?)?)?)?)?)?)?$/i);
+  if(m) u = `https://${m[1].toLowerCase()}.supabase.co`;
+  if(!/^https:\/\/[a-z0-9]{16,24}\.supabase\.co$/i.test(u))
+    console.warn("[SB] آدرس پایه Supabase کامل نیست:", u);
+  else if(u !== raw)
+    console.info("[SB] آدرس پایه تصحیح شد:", raw, "→", u);
+  return u;
+}
+const SB_URL = sbNormalizeBaseUrl(SB_DEFAULT_URL);
+
+// ── مسیر REST API: همیشه روی دامنه کامل https://vkdlcaeylmtzarridhem.supabase.co/rest/v1 ──
+const SB_REST = SB_URL + "/rest/v1";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZrZGxjYWV5bG10emFycmlkaGVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyNDg2MzAsImV4cCI6MjA4ODgyNDYzMH0.J7FWwQdQ9KAGFT33wL4dS4giszPk1yq0UNwKHJpIkZk";
 
 // ── Headers آماده برای fetch مستقیم ──
@@ -3607,7 +3631,7 @@ const SB_HEADERS = {
 
 // ── Supabase REST helper ──
 async function sb(table, method="GET", body=null, params=""){
-  const url=`${SB_URL}/rest/v1/${table}${params}`;
+  const url=`${SB_REST}/${table}${params}`;
   const opts={method,headers:{
     "apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,
     "Content-Type":"application/json","Prefer":"return=representation"
@@ -3638,13 +3662,13 @@ async function sbDelete(table,params){ return sb(table,"DELETE",null,params); }
 // اگر جدولی در دیتابیس نباشد (مثل collects قدیمی) هیچ خطای کنسولی تولید نمی‌شود.
 async function sbTableExists(table){
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/${table}?select=id&limit=1`,{headers:SB_HEADERS});
+    const r=await fetch(`${SB_REST}/${table}?select=id&limit=1`,{headers:SB_HEADERS});
     return r.ok;
   }catch(e){ return false; }
 }
 async function sbGetQuiet(table,params=""){
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/${table}${params}`,{headers:SB_HEADERS});
+    const r=await fetch(`${SB_REST}/${table}${params}`,{headers:SB_HEADERS});
     if(!r.ok) return null;
     const t=await r.text();
     return t?JSON.parse(t):[];
@@ -3652,7 +3676,7 @@ async function sbGetQuiet(table,params=""){
 }
 async function sbPostQuiet(table,body){
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/${table}`,{
+    const r=await fetch(`${SB_REST}/${table}`,{
       method:"POST",
       headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json","Prefer":"return=minimal"},
       body:JSON.stringify(body)
@@ -3695,7 +3719,7 @@ async function tableHasColumn(table,col){
   const key=table+"."+col;
   if(key in _colCache) return _colCache[key];
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/${table}?select=${encodeURIComponent(col)}&limit=1`,{headers:SB_HEADERS});
+    const r=await fetch(`${SB_REST}/${table}?select=${encodeURIComponent(col)}&limit=1`,{headers:SB_HEADERS});
     _colCache[key]=r.ok;
     if(!r.ok) console.warn(`ستون ${col} در جدول ${table} موجود نیست — SQL راهنما را در صفحه انبار اجرا کن.`);
   }catch(e){ _colCache[key]=false; }
@@ -3737,7 +3761,7 @@ async function saveSuppBalance(suppId, suppName, balUsd, balAfn){
   try{
     // اول چک کن رکورد هست؟
     const checkRes = await fetch(
-      `${SB_URL}/rest/v1/supplier_balances?supplier_id=eq.${suppId}`,
+      `${SB_REST}/supplier_balances?supplier_id=eq.${suppId}`,
       { headers }
     );
     const existing = await checkRes.json();
@@ -3746,13 +3770,13 @@ async function saveSuppBalance(suppId, suppName, balUsd, balAfn){
     if(existing && existing.length > 0){
       // رکورد هست → PATCH
       saveRes = await fetch(
-        `${SB_URL}/rest/v1/supplier_balances?supplier_id=eq.${suppId}`,
+        `${SB_REST}/supplier_balances?supplier_id=eq.${suppId}`,
         { method:"PATCH", headers, body }
       );
     } else {
       // رکورد نیست → POST
       saveRes = await fetch(
-        `${SB_URL}/rest/v1/supplier_balances`,
+        `${SB_REST}/supplier_balances`,
         { method:"POST", headers:{ ...headers, "Prefer":"return=minimal" }, body }
       );
     }
@@ -3772,7 +3796,7 @@ async function saveSuppBalance(suppId, suppName, balUsd, balAfn){
 
 // upsert عمومی (برای جاهای دیگر)
 async function sbUpsert(table,body){
-  const url=`${SB_URL}/rest/v1/${table}`;
+  const url=`${SB_REST}/${table}`;
   try{
     const r=await fetch(url,{
       method:"POST",
@@ -6256,7 +6280,7 @@ function saleWageForProduct(prod,dozen,override){
 async function saleWageColumns(){
   if(_saleWageColsCache!==null) return _saleWageColsCache;
   try{
-    const r=await fetch(`${SB_URL}/rest/v1/sales?select=${SALE_WAGE_COLS.join(",")}&limit=1`,{headers:SB_HEADERS});
+    const r=await fetch(`${SB_REST}/sales?select=${SALE_WAGE_COLS.join(",")}&limit=1`,{headers:SB_HEADERS});
     _saleWageColsCache=r.ok?SALE_WAGE_COLS.slice():[];
   }catch(e){ _saleWageColsCache=[]; }
   return _saleWageColsCache;
@@ -10153,11 +10177,11 @@ async function deleteSupplier(id,refreshFn){
   // جدول suppliers اختیاری است؛ خطای آن مانع ادامه حذف نمی‌شود
   try{
     if(numericId){
-      const r1=await fetch(`${SB_URL}/rest/v1/suppliers?id=eq.${encodeURIComponent(sid)}`,{method:"DELETE",headers:SB_HEADERS});
+      const r1=await fetch(`${SB_REST}/suppliers?id=eq.${encodeURIComponent(sid)}`,{method:"DELETE",headers:SB_HEADERS});
       if(!r1.ok) console.warn("delete suppliers by id:",r1.status);
     }
     if(nm){
-      const r2=await fetch(`${SB_URL}/rest/v1/suppliers?name=eq.${encodeURIComponent(nm)}`,{method:"DELETE",headers:SB_HEADERS});
+      const r2=await fetch(`${SB_REST}/suppliers?name=eq.${encodeURIComponent(nm)}`,{method:"DELETE",headers:SB_HEADERS});
       if(!r2.ok) console.warn("delete suppliers by name:",r2.status);
     }
   }catch(e){ console.warn("delete suppliers table:",e); }
